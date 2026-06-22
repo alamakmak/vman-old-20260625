@@ -269,6 +269,11 @@ class UserSession(Base):
     session_token_hash: Mapped[str] = mapped_column(
         String(128), nullable=False, unique=True
     )
+    # Hash of the double-submit CSRF cookie. Stored so we can rotate
+    # / revoke the CSRF token independently of the session token.
+    csrf_token_hash: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)
     expires_at: Mapped[dt.datetime] = mapped_column(

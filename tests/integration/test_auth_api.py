@@ -148,8 +148,11 @@ def test_logout_revokes_session(client: TestClient) -> None:
     )
     # /me works while logged in
     assert client.get("/api/auth/me").status_code == 200
-    # Logout
-    resp = client.post("/api/auth/logout")
+    # Logout (with CSRF token -- the login response set vman_csrf)
+    csrf = client.cookies.get("vman_csrf") or ""
+    resp = client.post(
+        "/api/auth/logout", headers={"X-CSRF-Token": csrf}
+    )
     assert resp.status_code == 200
     # Cookie cleared
     assert resp.headers.get("set-cookie", "").find("vman_session") != -1

@@ -14,10 +14,11 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from vman import __version__
 from vman.config import Settings, get_settings
+from vman.security.csrf import cors_headers_for, preflight_headers
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -67,6 +68,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from vman.api.routes_auth import router as auth_router
 
     app.include_router(auth_router)
+
+    # ------------------------------------------------------------------ #
+    # CORS + preflight handling
+    # ------------------------------------------------------------------ #
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    class _CORSMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            origin = request.headers.get("origin")
+            # Preflight: short-circuit OPTIONS with the right headers.
+            if request.method.upper() == "OPTIONS":
+                headers = preflight_headers(origin, settings)
+                if not headers:
+                    return Response(status_code=403)
+                return Response(status_code=204, headers=headers)
+            response = await call_next(request)
+            for key, value in cors_headers_for(origin, settings).items():
+                response.headers[key] = value
+            return response
+
+    app.add_middleware(_CORSMiddleware)
 
     # ------------------------------------------------------------------ #
     # Error handlers: never leak secrets or stack traces.

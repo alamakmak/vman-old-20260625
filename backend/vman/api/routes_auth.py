@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 
 from vman.api.deps import (
@@ -25,6 +25,13 @@ from vman.security.auth import (
     hash_session_token,
     new_user_id,
     verify_password,
+)
+from vman.security.csrf import (
+    clear_csrf_cookie,
+    generate_csrf_token,
+    hash_csrf_token,
+    require_csrf,
+    set_csrf_cookie,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -154,6 +161,7 @@ def login(
     # Success: reset rate limiter, create session, set cookie.
     limiter.reset(ip)
     token = generate_session_token()
+    csrf_token = generate_csrf_token()
     now = dt.datetime.now(dt.timezone.utc)
     session = models.UserSession(
         id=uuid.uuid4().hex,
@@ -169,6 +177,12 @@ def login(
     db.commit()
     db.refresh(user)
     _set_session_cookie(response, token, DEFAULT_SESSION_TTL, settings)
+    set_csrf_cookie(response, csrf_token, settings)
+    # Stash the CSRF hash on the session row so we can re-issue on rotate.
+    # (The row itself does not need it for the double-submit check, but
+    # storing it lets us revoke CSRF independently of session later.)
+    session.csrf_token_hash = hash_csrf_token(csrf_token)
+    db.commit()
     return _user_to_out(user)
 
 
@@ -183,6 +197,7 @@ def logout(
     response: Response,
     db: DbSession,
     user: CurrentUser,
+    _csrf: None = Depends(require_csrf),
 ) -> dict[str, str]:
     """Revoke the current session and clear the cookie."""
     token = request.cookies.get(SESSION_COOKIE_NAME)
@@ -199,6 +214,7 @@ def logout(
     response.delete_cookie(
         key=SESSION_COOKIE_NAME, path="/", samesite="lax"
     )
+    clear_csrf_cookie(response)
     return {"status": "ok"}
 
 
@@ -246,6 +262,7 @@ def revoke_session(
     session_id: str,
     user: CurrentUser,
     db: DbSession,
+    _csrf: None = Depends(require_csrf),
 ) -> dict[str, str]:
     """Revoke one of the current user's sessions."""
     session = db.execute(
