@@ -62,6 +62,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     # ------------------------------------------------------------------ #
+    # Routers
+    # ------------------------------------------------------------------ #
+    from vman.api.routes_auth import router as auth_router
+
+    app.include_router(auth_router)
+
+    # ------------------------------------------------------------------ #
     # Error handlers: never leak secrets or stack traces.
     # ------------------------------------------------------------------ #
 
