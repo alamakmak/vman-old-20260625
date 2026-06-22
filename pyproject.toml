@@ -32,6 +32,7 @@ dependencies = [
   "httpx>=0.27,<1.0",  # used by tests and the SSH-free HTTP client later
   "sqlalchemy>=2.0,<2.1",
   "alembic>=1.13,<2.0",
+  "cryptography>=42.0,<44.0",
 ]
 
 [project.optional-dependencies]
