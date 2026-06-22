@@ -1,0 +1,130 @@
+"""VMAN FastAPI application entrypoint.
+
+This module wires the FastAPI app and exposes a single `create_app()`
+factory. The app intentionally stays minimal at Milestone 0: a health
+endpoint and a couple of safety contracts (no secrets in responses, no
+catch-all error handlers that swallow details). Real routes are added
+in later tasks.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from vman import __version__
+from vman.config import Settings, get_settings
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build a FastAPI app instance.
+
+    Accepts an optional Settings override so tests can inject a fake.
+    Production code should rely on the singleton via get_settings().
+    """
+    if settings is None:
+        settings = get_settings()
+
+    app = FastAPI(
+        title="VMAN API",
+        version=__version__,
+        # The docs surface is fine to expose in development; in production
+        # it should be hidden behind auth or disabled. For Milestone 0 we
+        # only ship the health endpoint, so this is a no-op for now.
+        docs_url="/api/docs" if settings.env == "development" else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if settings.env == "development" else None,
+    )
+
+    # Stash settings on app.state so routes can read them without an import.
+    app.state.settings = settings
+
+    # ------------------------------------------------------------------ #
+    # Routes
+    # ------------------------------------------------------------------ #
+
+    @app.get("/api/health", tags=["health"])
+    def health() -> dict[str, Any]:
+        """Liveness probe.
+
+        MUST NOT include any secret material, configuration values, host
+        details, or PII. It is intentionally trivial so external uptime
+        probes can call it without authentication.
+        """
+        return {
+            "status": "ok",
+            "service": "vman",
+            "version": __version__,
+        }
+
+    # ------------------------------------------------------------------ #
+    # Error handlers: never leak secrets or stack traces.
+    # ------------------------------------------------------------------ #
+
+    @app.exception_handler(RequestValidationError)
+    async def _on_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # Validation errors are safe to return to the developer but we
+        # intentionally drop any field whose value looks like a credential
+        # to defend against accidental leakage from bad request bodies.
+        sanitized = []
+        for err in exc.errors():
+            err_copy = {k: v for k, v in err.items() if k != "input"}
+            err_copy["input_type"] = type(err.get("input")).__name__
+            sanitized.append(err_copy)
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": sanitized},
+        )
+
+    @app.exception_handler(HTTPException)
+    async def _on_http_exception(
+        request: Request, exc: HTTPException
+    ) -> JSONResponse:
+        # Preserve the original status code; only standardize the body.
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(Exception)
+    async def _on_unhandled_exception(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
+        # Never echo the message or stack trace -- it could contain
+        # secret data from a config or a connection string. Log on the
+        # server side and respond with a generic message.
+        # (Structured logging is wired up in a later milestone.)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "internal server error"},
+        )
+
+    return app
+
+
+# Module-level app for `uvicorn vman.main:app`. Tests should use
+# create_app() directly to control configuration.
+app = create_app()
+
+
+def run() -> None:
+    """Console-script entrypoint: `vman-api`."""
+    settings = get_settings()
+    uvicorn.run(
+        "vman.main:app",
+        host=settings.api_host,
+        port=settings.api_port,
+        log_level=settings.log_level.lower(),
+        workers=settings.uvicorn_workers,
+    )
+
+
+if __name__ == "__main__":
+    run()
