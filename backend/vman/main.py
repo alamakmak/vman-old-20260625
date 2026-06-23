@@ -70,6 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     from vman.api.routes_audit import router as audit_router
     app.include_router(audit_router)
+    from vman.api.routes_hosts import router as hosts_router
+    app.include_router(hosts_router)
 
     # ------------------------------------------------------------------ #
     # CORS + preflight handling
@@ -100,13 +102,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def _on_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        # Validation errors are safe to return to the developer but we
-        # intentionally drop any field whose value looks like a credential
-        # to defend against accidental leakage from bad request bodies.
+        # Drop the raw input + ctx from the error list. ``input`` may
+        # contain a leaked secret the user pasted into a form field;
+        # ``ctx`` may contain non-JSON-serialisable Exception objects
+        # (the default handler crashes on them anyway). We replace each
+        # with a safe placeholder.
+        from fastapi.encoders import jsonable_encoder
+
         sanitized = []
         for err in exc.errors():
-            err_copy = {k: v for k, v in err.items() if k != "input"}
+            err_copy = {k: v for k, v in err.items() if k not in {"input", "ctx"}}
             err_copy["input_type"] = type(err.get("input")).__name__
+            ctx = err.get("ctx")
+            if ctx:
+                err_copy["ctx"] = jsonable_encoder(ctx)
             sanitized.append(err_copy)
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
