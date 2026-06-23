@@ -24,6 +24,7 @@ from sqlalchemy.orm import sessionmaker
 from vman.db import models
 from vman.security.host_keys import parse_fingerprint
 from vman.security.redaction import default_redactor
+from vman.services.events import JobEventBroker
 from vman.services.jobs import JobService
 from vman.services.ssh_runner import (
     CommandResult,
@@ -63,9 +64,16 @@ class JobWorker:
         session_factory: sessionmaker,
         transport_factory=None,
         poll_interval_s: float = 0.5,
+        broker: JobEventBroker | None = None,
     ) -> None:
         self._session_factory = session_factory
-        self._service = JobService(session_factory=session_factory)
+        # The worker shares a single JobService instance with the rest
+        # of the application; the broker is wired through that service
+        # so any state transition goes through the same code path.
+        self._broker: JobEventBroker = broker if broker is not None else JobEventBroker()
+        self._service = JobService(
+            session_factory=session_factory, broker=self._broker
+        )
         self._transport_factory = transport_factory
         self._poll_interval_s = poll_interval_s
         self._stop = threading.Event()

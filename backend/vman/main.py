@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse, Response
 from vman import __version__
 from vman.config import Settings, get_settings
 from vman.security.csrf import cors_headers_for, preflight_headers
+from vman.services.events import JobEventBroker
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -85,9 +86,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # stopped on process exit. Storing it on ``app.state.worker`` makes
     # the lifecycle testable.
     from vman.db.session import get_sessionmaker
+    from vman.services.events import JobEventBroker
     from vman.services.worker import JobWorker
 
-    app.state.worker = JobWorker(session_factory=get_sessionmaker())
+    app.state.events = JobEventBroker()
+    app.state.worker = JobWorker(
+        session_factory=get_sessionmaker(),
+        broker=app.state.events,
+    )
 
     # ------------------------------------------------------------------ #
     # CORS + preflight handling
@@ -184,11 +190,33 @@ def start_background_worker() -> object:
     global _worker_singleton
     if _worker_singleton is None:
         from vman.db.session import get_sessionmaker
+        from vman.services.events import JobEventBroker
         from vman.services.worker import JobWorker
-        _worker_singleton = JobWorker(session_factory=get_sessionmaker())
+        broker = JobEventBroker()
+        _worker_singleton = JobWorker(
+            session_factory=get_sessionmaker(),
+            broker=broker,
+        )
         _worker_singleton.start()
+        # Stash the broker on a module-level name too so callers that
+        # only know about ``start_background_worker`` can still reach
+        # the broker without going through the FastAPI app object.
+        global _event_broker
+        _event_broker = broker
         atexit.register(_stop_background_worker)
     return _worker_singleton
+
+
+_event_broker: JobEventBroker | None = None
+
+
+def get_event_broker() -> JobEventBroker | None:
+    """Return the broker attached to the running worker, if any.
+
+    Used by tests and the SSE route to share a single in-process
+    broker.  Returns ``None`` if no worker has been started (yet).
+    """
+    return _event_broker
 
 
 def _stop_background_worker() -> None:

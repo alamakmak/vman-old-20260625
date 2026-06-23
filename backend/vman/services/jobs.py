@@ -28,6 +28,7 @@ from vman.db import models
 from vman.security.audit import AuditService
 from vman.security.policy import decision_for_command
 from vman.security.redaction import default_redactor
+from vman.services.events import JobEventBroker
 
 
 class JobServiceError(Exception):
@@ -50,6 +51,20 @@ def _redact(s: str) -> str:
     return default_redactor().redact(s)
 
 
+def _serialise_status(job: models.Job) -> dict[str, object]:
+    """Render a job into the public dict shape used by SSE/UI."""
+
+    return {
+        "id": job.id,
+        "status": job.status,
+        "approval_status": job.approval_status,
+        "exit_code": job.exit_code,
+        "started_at": job.started_at.isoformat() if job.started_at else None,
+        "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+        "error_summary_redacted": job.error_summary_redacted,
+    }
+
+
 class JobService:
     """CRUD + state transitions for jobs."""
 
@@ -58,12 +73,14 @@ class JobService:
         *,
         session_factory: sessionmaker,
         audit: AuditService | None = None,
+        broker: JobEventBroker | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._audit = audit or AuditService(
             session_factory=session_factory,
             redactor=default_redactor(),
         )
+        self._broker = broker or JobEventBroker()
 
     # ------------------------------------------------------------------ #
     # Reads
@@ -224,6 +241,11 @@ class JobService:
                 "timeout_seconds": timeout_seconds,
             },
         )
+        self._broker.publish(
+            "status",
+            job.id,
+            _serialise_status(job),
+        )
         return job
 
     def cancel(
@@ -255,6 +277,11 @@ class JobService:
             action="job.cancel",
             resource_type="job",
             resource_id=job.id,
+        )
+        self._broker.publish(
+            "status",
+            job.id,
+            _serialise_status(job),
         )
         return job
 
@@ -319,6 +346,11 @@ class JobService:
             resource_type="job",
             resource_id=job.id,
         )
+        self._broker.publish(
+            "status",
+            job.id,
+            _serialise_status(job),
+        )
         return job
 
     def deny(
@@ -356,6 +388,11 @@ class JobService:
             resource_id=job.id,
             metadata={"reason": _redact(reason or "") or None},
         )
+        self._broker.publish(
+            "status",
+            job.id,
+            _serialise_status(job),
+        )
         return job
 
     # ------------------------------------------------------------------ #
@@ -383,6 +420,11 @@ class JobService:
             session.commit()
             session.refresh(row)
             session.expunge(row)
+        self._broker.publish(
+            "status",
+            row.id,
+            _serialise_status(row),
+        )
         return row
 
     def complete(
@@ -408,6 +450,11 @@ class JobService:
             session.commit()
             session.refresh(row)
             session.expunge(row)
+        self._broker.publish(
+            "status",
+            row.id,
+            _serialise_status(row),
+        )
         return row
 
     def append_log(
@@ -435,6 +482,25 @@ class JobService:
             session.commit()
             session.refresh(entry)
             session.expunge(entry)
+        # Publish the redacted line.  We deliberately publish AFTER the
+        # DB commit so a subscriber that loads the log list later sees
+        # the same content the broker delivered.  The line_redacted
+        # field is what is shown to operators; the broker re-redacts
+        # for defence-in-depth in case a caller accidentally passes a
+        # raw line.
+        self._broker.publish(
+            "log",
+            job_id,
+            {
+                "id": entry.id,
+                "stream": entry.stream,
+                "line_redacted": entry.line_redacted,
+                "line_hash": entry.line_hash,
+                "timestamp": entry.timestamp.isoformat()
+                if entry.timestamp
+                else "",
+            },
+        )
         return entry
 
 

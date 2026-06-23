@@ -10,6 +10,8 @@ import { NotFoundPage, RouteErrorPage } from "@/pages/ErrorPages";
 import { HostsListPage } from "@/pages/HostsListPage";
 import { HostDetailPage } from "@/pages/HostsDetailPage";
 import { HostFormPage } from "@/pages/HostFormPage";
+import { JobsListPage } from "@/pages/JobsListPage";
+import { JobDetailPage } from "@/pages/JobDetailPage";
 
 const router = createBrowserRouter([
   {
@@ -32,7 +34,8 @@ const router = createBrowserRouter([
       { path: "hosts/new", element: <HostFormPage mode="create" /> },
       { path: "hosts/:hostId", element: <HostDetailPage /> },
       { path: "hosts/:hostId/edit", element: <HostFormPage mode="edit" /> },
-      { path: "jobs", element: <OverviewPage /> },
+      { path: "jobs", element: <JobsListPage /> },
+      { path: "jobs/:jobId", element: <JobDetailPage /> },
       { path: "recipes", element: <OverviewPage /> },
       { path: "logs", element: <OverviewPage /> },
       { path: "audit", element: <OverviewPage /> },
