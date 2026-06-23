@@ -70,7 +70,7 @@ def validate_recipe(
         recipe = parse_recipe_text(payload.recipe_yaml)
     except RecipeSchemaError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
     return RecipeValidateResponse(
@@ -99,7 +99,7 @@ def run_recipe(
         recipe = parse_recipe_text(payload.recipe_yaml)
     except RecipeSchemaError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
     try:

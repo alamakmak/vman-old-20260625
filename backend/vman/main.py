@@ -140,7 +140,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 err_copy["ctx"] = jsonable_encoder(ctx)
             sanitized.append(err_copy)
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={"detail": sanitized},
         )
 

@@ -35,6 +35,7 @@ dependencies = [
   "cryptography>=42.0,<44.0",
   "argon2-cffi>=23.0,<24.0",
   "typer>=0.12,<1.0",
+  "mcp>=1.0,<2.0",
 ]
 
 [project.optional-dependencies]
@@ -50,6 +51,7 @@ dev = [
 [project.scripts]
 vmanctl = "vman.cli.main:app"
 vman-api = "vman.main:run"
+vman-mcp = "vman.mcp.server:main"
 
 [tool.setuptools.packages.find]
 where = ["backend"]
@@ -69,8 +71,8 @@ filterwarnings = [
   # from third-party deps. They are not actionable from our side.
   "ignore::DeprecationWarning:fastapi.*",
   "ignore::DeprecationWarning:starlette.*",
+  "ignore:Using `httpx` with `starlette\\.testclient` is deprecated.*:Warning",
   "ignore::DeprecationWarning:httpx.*",
-  "ignore::starlette.exceptions.StarletteDeprecationWarning",
   "ignore::pydantic.PydanticDeprecationWarning",
 ]
 
