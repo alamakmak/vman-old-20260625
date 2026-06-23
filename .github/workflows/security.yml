@@ -60,5 +60,8 @@ jobs:
       - name: Semgrep
         run: semgrep scan --config p/python --config p/secrets --error --exclude .venv --exclude frontend/node_modules
 
+      - name: Export audit requirements
+        run: uv export --frozen --extra dev --no-emit-project --no-hashes --format requirements.txt --output-file /tmp/vman-audit-requirements.txt
+
       - name: pip-audit
-        run: pip-audit --strict --skip-editable
+        run: pip-audit --strict --requirement /tmp/vman-audit-requirements.txt
