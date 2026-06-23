@@ -28,6 +28,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -417,6 +418,183 @@ class Host(Base):
     )
 
 
+
+
+
+# --------------------------------------------------------------------------- #
+# Jobs
+# --------------------------------------------------------------------------- #
+
+
+JOB_STATUSES: frozenset[str] = frozenset(
+    {"queued", "running", "success", "failed", "cancelled", "denied"}
+)
+JOB_APPROVAL_STATUSES: frozenset[str] = frozenset(
+    {"not_required", "pending", "approved", "denied"}
+)
+JOB_LOG_STREAMS: frozenset[str] = frozenset({"stdout", "stderr", "system"})
+
+
+class Job(Base):
+    """A queued or completed remote-execution job."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    host_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    recipe_name: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+    command_summary: Mapped[str] = mapped_column(
+        String(2048), nullable=False
+    )
+    requested_by_user_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="queued"
+    )
+    risk_level: Mapped[str | None] = mapped_column(
+        String(16), nullable=True
+    )
+    approval_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="not_required"
+    )
+    approval_requested_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    approved_by_user_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    approved_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    started_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    finished_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    timeout_seconds: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=300
+    )
+    exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_summary_redacted: Mapped[str | None] = mapped_column(
+        String(2048), nullable=True
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    steps: Mapped[list[JobStep]] = relationship(
+        back_populates="job", cascade="all, delete-orphan"
+    )
+    logs: Mapped[list[JobLog]] = relationship(
+        back_populates="job",
+        cascade="all, delete-orphan",
+        order_by="JobLog.id.asc()",
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'success', 'failed', "
+            "'cancelled', 'denied')",
+            name="ck_jobs_status",
+        ),
+        CheckConstraint(
+            "approval_status IN ('not_required', 'pending', "
+            "'approved', 'denied')",
+            name="ck_jobs_approval_status",
+        ),
+        Index("ix_jobs_status", "status"),
+        Index("ix_jobs_host_id", "host_id"),
+        Index("ix_jobs_created_at", "created_at"),
+    )
+
+
+class JobStep(Base):
+    """One step within a (recipe) job."""
+
+    __tablename__ = "job_steps"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    job_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("jobs.id"), nullable=False
+    )
+    step_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="queued"
+    )
+    started_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    finished_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_summary_redacted: Mapped[str | None] = mapped_column(
+        String(2048), nullable=True
+    )
+
+    job: Mapped[Job] = relationship(back_populates="steps")
+
+    __table_args__ = (
+        UniqueConstraint("job_id", "step_index", name="uq_job_steps_index"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'success', 'failed', "
+            "'cancelled', 'skipped')",
+            name="ck_job_steps_status",
+        ),
+    )
+
+
+class JobLog(Base):
+    """A single log line emitted by a running job.
+
+    Only redacted text is stored. line_hash is the SHA-256 of the
+    redacted line, useful for tamper detection in audit reviews.
+    """
+
+    __tablename__ = "job_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("jobs.id"), nullable=False
+    )
+    step_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("job_steps.id"), nullable=True
+    )
+    stream: Mapped[str] = mapped_column(String(16), nullable=False)
+    line_redacted: Mapped[str] = mapped_column(
+        String(4096), nullable=False
+    )
+    line_hash: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+    timestamp: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    job: Mapped[Job] = relationship(back_populates="logs")
+
+    __table_args__ = (
+        CheckConstraint(
+            "stream IN ('stdout', 'stderr', 'system')",
+            name="ck_job_logs_stream",
+        ),
+        Index("ix_job_logs_job_id", "job_id"),
+    )
+
+
 __all__ = [
     "ACTOR_TYPES",
     "AuditEvent",
@@ -427,10 +605,17 @@ __all__ = [
     "HOST_ENVIRONMENTS",
     "HOST_SUDO_MODES",
     "Host",
+    "JOB_APPROVAL_STATUSES",
+    "JOB_LOG_STREAMS",
+    "JOB_STATUSES",
+    "Job",
+    "JobLog",
+    "JobStep",
     "RecoveryCode",
     "USER_ROLES",
     "User",
     "UserSession",
 ]
+
 
 

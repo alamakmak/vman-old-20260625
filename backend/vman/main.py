@@ -9,6 +9,7 @@ in later tasks.
 
 from __future__ import annotations
 
+import atexit
 from typing import Any
 
 import uvicorn
@@ -72,6 +73,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_router)
     from vman.api.routes_hosts import router as hosts_router
     app.include_router(hosts_router)
+    from vman.api.routes_jobs import router as jobs_router
+    app.include_router(jobs_router)
+
+    # ------------------------------------------------------------------ #
+    # Background worker (Milestone 3 / Task 11)
+    # ------------------------------------------------------------------ #
+    # The worker is started lazily by :func:`start_background_worker` and
+    # stopped on process exit. Storing it on ``app.state.worker`` makes
+    # the lifecycle testable.
+    from vman.db.session import get_sessionmaker
+    from vman.services.worker import JobWorker
+
+    app.state.worker = JobWorker(session_factory=get_sessionmaker())
 
     # ------------------------------------------------------------------ #
     # CORS + preflight handling
@@ -154,8 +168,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 app = create_app()
 
 
+
+_worker_singleton: object | None = None
+
+
+def start_background_worker() -> object:
+    """Start (or return) the global background worker.
+
+    Tests can patch the module-level ``_worker_singleton`` directly
+    to inject a custom worker; production code calls this from
+    :func:`run` before uvicorn takes over.
+    """
+    global _worker_singleton
+    if _worker_singleton is None:
+        from vman.db.session import get_sessionmaker
+        from vman.services.worker import JobWorker
+        _worker_singleton = JobWorker(session_factory=get_sessionmaker())
+        _worker_singleton.start()
+        atexit.register(_stop_background_worker)
+    return _worker_singleton
+
+
+def _stop_background_worker() -> None:
+    global _worker_singleton
+    if _worker_singleton is not None:
+        # The singleton is typed as object to keep the module surface
+        # minimal; the runtime value is always a JobWorker (or test
+        # double) that implements .stop().
+        stop = getattr(_worker_singleton, "stop", None)
+        if callable(stop):
+            stop(timeout=5.0)
+        _worker_singleton = None
+
+
+def reset_background_worker() -> None:
+    """Stop and clear the worker singleton. Test helper."""
+    _stop_background_worker()
+
+
 def run() -> None:
     """Console-script entrypoint: `vman-api`."""
+    start_background_worker()
     settings = get_settings()
     uvicorn.run(
         "vman.main:app",
