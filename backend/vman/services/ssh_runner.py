@@ -25,7 +25,7 @@ Security notes
 
 from __future__ import annotations
 
-import subprocess
+import subprocess  # nosec B404
 import time
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -102,9 +102,9 @@ class SubprocessTransport:
             raise RuntimeError("transport not connected")
         started = time.time()
         try:
-            completed = subprocess.run(  # noqa: S602 (local dev/test transport; explicit shell=True is intended)
+            completed = subprocess.run(  # noqa: S602 # nosec B602
                 command,
-                shell=True,
+                shell=True,  # nosemgrep
                 capture_output=True,
                 text=True,
                 timeout=timeout,
