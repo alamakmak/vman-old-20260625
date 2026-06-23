@@ -46,6 +46,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import unquote, urlparse
 
 import httpx
 import typer
@@ -495,11 +496,17 @@ auth_app = typer.Typer(help="Authenticate the CLI against the API.")
 host_app = typer.Typer(help="Manage target VPS hosts.")
 recipe_app = typer.Typer(help="Browse and run recipes.")
 job_app = typer.Typer(help="Inspect and follow jobs.")
+backup_app = typer.Typer(help="Create and inspect encrypted local backups.")
+export_app = typer.Typer(help="Create encrypted local exports.")
+restore_app = typer.Typer(help="Restore encrypted local backups.")
 
 app.add_typer(auth_app, name="auth")
 app.add_typer(host_app, name="host")
 app.add_typer(recipe_app, name="recipe")
 app.add_typer(job_app, name="job")
+app.add_typer(backup_app, name="backup")
+app.add_typer(export_app, name="export")
+app.add_typer(restore_app, name="restore")
 
 
 def _json_callback(ctx: typer.Context, _param: typer.CallbackParam, value: bool) -> bool:
@@ -1136,6 +1143,165 @@ def _follow_job(
                 formatter.emit(body)
             return
         time.sleep(_FOLLOW_POLL_INTERVAL_S)
+
+
+# --------------------------------------------------------------------------- #
+# local encrypted backup/export commands
+# --------------------------------------------------------------------------- #
+
+
+def _database_path_from_url(database_url: str) -> Path:
+    parsed = urlparse(database_url)
+    if parsed.scheme != "sqlite":
+        raise CLIError("local backup/export currently supports sqlite database URLs only")
+    if parsed.netloc and parsed.netloc not in {"", "."}:
+        raise CLIError("sqlite network database URLs are not supported for local backup")
+    raw_path = unquote(parsed.path or "")
+    if raw_path.startswith("//"):
+        raw_path = raw_path[1:]
+    if not raw_path:
+        raise CLIError("sqlite database URL does not include a file path")
+    path = Path(raw_path)
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    return path
+
+
+def _local_database_path() -> Path:
+    from vman.config import get_settings
+
+    get_settings.cache_clear()
+    return _database_path_from_url(get_settings().database_url)
+
+
+def _backup_service() -> Any:
+    from vman.config import get_settings
+    from vman.security.crypto import CryptoError, decode_master_key_from_env
+    from vman.services.backup import BackupService
+
+    get_settings.cache_clear()
+    try:
+        master_key = decode_master_key_from_env(get_settings().master_key)
+    except CryptoError as exc:
+        raise CLIError("VMAN_MASTER_KEY must be a url-safe base64 encoded 32-byte key") from exc
+    return BackupService(master_key=master_key)
+
+
+@backup_app.command("create")
+def backup_create(
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Encrypted backup output path."),
+    ],
+    database: Annotated[
+        Path | None,
+        typer.Option(
+            "--database",
+            help="SQLite database file to back up (defaults to VMAN_DATABASE_URL).",
+        ),
+    ] = None,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Emit machine-readable JSON."),
+    ] = False,
+) -> None:
+    """Create an encrypted local database backup."""
+
+    formatter = OutputFormatter(as_json=json_output)
+    try:
+        manifest = _backup_service().create_database_backup(
+            database_path=database or _local_database_path(),
+            output_path=output,
+        )
+        payload = {"status": "created", "path": str(output), **manifest}
+        formatter.emit(payload)
+    except Exception as exc:
+        formatter.emit_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+
+@backup_app.command("inspect")
+def backup_inspect(
+    backup_path: Annotated[
+        Path,
+        typer.Argument(help="Encrypted backup/export file to validate."),
+    ],
+    json_output: Annotated[
+        bool,
+        typer.Option("--json/--no-json", help="Emit machine-readable JSON."),
+    ] = True,
+) -> None:
+    """Validate an encrypted backup/export and print authenticated metadata."""
+
+    formatter = OutputFormatter(as_json=json_output)
+    try:
+        formatter.emit(_backup_service().inspect_backup(backup_path))
+    except Exception as exc:
+        formatter.emit_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+
+@export_app.command("hosts")
+def export_hosts(
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Encrypted host export output path."),
+    ],
+    database: Annotated[
+        Path | None,
+        typer.Option(
+            "--database",
+            help="SQLite database file to export from (defaults to VMAN_DATABASE_URL).",
+        ),
+    ] = None,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Emit machine-readable JSON."),
+    ] = False,
+) -> None:
+    """Create an encrypted host inventory export without credential payloads."""
+
+    formatter = OutputFormatter(as_json=json_output)
+    try:
+        manifest = _backup_service().create_host_inventory_export(
+            database_path=database or _local_database_path(),
+            output_path=output,
+        )
+        payload = {"status": "created", "path": str(output), **manifest}
+        formatter.emit(payload)
+    except Exception as exc:
+        formatter.emit_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+
+@restore_app.command("database")
+def restore_database(
+    backup_path: Annotated[
+        Path,
+        typer.Argument(help="Encrypted database backup file."),
+    ],
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Restored SQLite database output path."),
+    ],
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Emit machine-readable JSON."),
+    ] = False,
+) -> None:
+    """Restore an encrypted database backup into a SQLite file."""
+
+    formatter = OutputFormatter(as_json=json_output)
+    try:
+        manifest = _backup_service().restore_database_backup(
+            backup_path=backup_path,
+            output_path=output,
+        )
+        payload = {"status": "restored", "path": str(output), **manifest}
+        formatter.emit(payload)
+    except Exception as exc:
+        formatter.emit_error(str(exc))
+        raise typer.Exit(code=1) from exc
 
 
 def _parse_kv_pairs(pairs: list[str]) -> dict[str, Any]:

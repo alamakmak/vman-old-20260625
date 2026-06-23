@@ -26,6 +26,15 @@ VMAN is designed as a high-security control plane for SSH-managed VPS targets. R
 - Do not include the master key in normal backups unless the backup destination is equally protected.
 - Prefer SSH keys over passwords; remove or disable password credentials after bootstrap when practical.
 
+## Backup and restore
+
+- Create encrypted SQLite backups with `vmanctl backup create --output backups/vman.vmanbak`.
+- Create encrypted host inventory exports with `vmanctl export hosts --output backups/hosts.vmanexport`; exports include host metadata and credential IDs/fingerprints, but never credential ciphertext or plaintext payloads.
+- Validate artifacts with `vmanctl backup inspect backups/vman.vmanbak` before moving them off-host.
+- Restore into a new SQLite file with `vmanctl restore database backups/vman.vmanbak --output restored.db`, then point `VMAN_DATABASE_URL` at the restored file after review.
+- Backup and restore require the same `VMAN_MASTER_KEY` used by the credential vault. The key fingerprint in backup metadata is only for operator comparison; the key itself is never embedded.
+- Store encrypted backup files away from runtime `.env`, session, and deployment secrets. Export the master key separately only through your normal secret-manager or break-glass process.
+
 ## Audit and logs
 
 - Sensitive actions must produce audit events.
