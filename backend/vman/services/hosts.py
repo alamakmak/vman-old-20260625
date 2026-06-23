@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from collections.abc import Callable
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -246,6 +247,125 @@ class HostService:
             metadata={"name": host.name},
         )
         return host
+
+
+    # ------------------------------------------------------------------ #
+    # OS / resource detection
+    # ------------------------------------------------------------------ #
+
+    def detect(
+        self,
+        *,
+        host_id: str,
+        actor_user_id: str | None = None,
+        ssh_runner_factory: Callable[[models.Host], object] | None = None,
+    ) -> models.Host:
+        """Run standard probes against the host and update its row.
+
+        ``ssh_runner_factory`` is an injection seam for tests: it
+        receives the Host row and must return an object with a
+        ``run(command, timeout)`` method that returns a
+        :class:`CommandResult`. Production code uses the real
+        SshRunner; tests pass a fake.
+        """
+        from vman.services.os_detection import detect_from_outputs
+        from vman.services.ssh_runner import SshRunner
+
+        with self._session_factory() as session:
+            host = session.execute(
+                select(models.Host).where(models.Host.id == host_id)
+            ).scalar_one_or_none()
+            if host is None:
+                raise HostServiceError(f"host not found: {host_id}")
+            # Detach a snapshot of the fields the factory needs.
+            session.expunge(host)
+
+        if ssh_runner_factory is None:
+            # Build a real SshRunner. The caller is responsible for
+            # providing credentials + a transport; for the MVP we
+            # wire the SubprocessTransport so detection is local.
+            from vman.services.ssh_runner import SubprocessTransport
+            transport = SubprocessTransport()
+            expected_fp = None
+            if host.host_key_fingerprint and host.host_key_algorithm:
+                try:
+                    from vman.security.host_keys import parse_fingerprint
+                    expected_fp = parse_fingerprint(
+                        host.host_key_algorithm, host.host_key_fingerprint
+                    )
+                except ValueError:
+                    expected_fp = None
+            runner = SshRunner(
+                transport=transport,
+                host=host.hostname_or_ip,
+                port=host.ssh_port,
+                username=host.username,
+                expected_fingerprint=expected_fp,
+            )
+        else:
+            runner = ssh_runner_factory(host)  # type: ignore[assignment]
+
+        # Run each probe and collect the outputs. A failed probe
+        # results in an empty string for that field; the parser
+        # returns Unknown for the affected fields.
+        outputs: dict[str, str] = {}
+        for label, cmd in [
+            ("os_release", "cat /etc/os-release"),
+            ("uname", "uname -m"),
+            ("free_m", "free -m"),
+            ("df_m", "df -m /"),
+            ("dpkg_q", "dpkg -l 2>/dev/null || true"),
+            ("rpm_qa", "rpm -qa 2>/dev/null || true"),
+            ("pacman_q", "pacman -Q 2>/dev/null || true"),
+        ]:
+            try:
+                result = runner.run(cmd, timeout=15.0)
+                if result.exit_code == 0:
+                    outputs[label] = result.stdout
+            except Exception:
+                outputs[label] = ""
+
+        info = detect_from_outputs(**outputs)
+
+        # Persist the detected fields.
+        with self._session_factory() as session:
+            host = session.execute(
+                select(models.Host).where(models.Host.id == host_id)
+            ).scalar_one_or_none()
+            if host is None:
+                raise HostServiceError(f"host not found: {host_id}")
+            host.os_family = info.os_family
+            host.os_name = info.os_name
+            host.os_version = info.os_version
+            host.package_manager = info.package_manager
+            host.arch = info.arch
+            host.ram_total_mb = info.ram_total_mb
+            host.disk_total_mb = info.disk_total_mb
+            host.last_seen_at = dt.datetime.now(dt.timezone.utc)
+            host.updated_at = host.last_seen_at
+            session.commit()
+            session.refresh(host)
+            session.expunge(host)
+            updated = host
+
+        self._audit.record(
+            actor_user_id=actor_user_id,
+            actor_type="user",
+            action="host.detect",
+            resource_type="host",
+            resource_id=updated.id,
+            metadata={
+                "name": updated.name,
+                "os_family": updated.os_family,
+                "os_name": updated.os_name,
+                "os_version": updated.os_version,
+                "package_manager": updated.package_manager,
+                "arch": updated.arch,
+                "ram_total_mb": updated.ram_total_mb,
+                "disk_total_mb": updated.disk_total_mb,
+            },
+        )
+        return updated
 
 
 __all__ = ["HostService", "HostServiceError"]
