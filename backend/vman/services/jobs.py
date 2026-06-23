@@ -26,6 +26,7 @@ from sqlalchemy.orm import sessionmaker
 
 from vman.db import models
 from vman.security.audit import AuditService
+from vman.security.policy import decision_for_command
 from vman.security.redaction import default_redactor
 
 
@@ -142,6 +143,7 @@ class JobService:
         risk_level: str | None = None,
         approval_required: bool = False,
         idempotency_key: str | None = None,
+        environment: str | None = None,
     ) -> models.Job:
         if not command or not command.strip():
             raise JobServiceError("command must be a non-empty string")
@@ -157,7 +159,37 @@ class JobService:
                 if existing is not None:
                     session.expunge(existing)
                     return existing
-        approval_status = "pending" if approval_required else "not_required"
+
+        # Look up the host's environment for the policy decision.
+        env = environment
+        if env is None:
+            with self._session_factory() as session:
+                host_row = session.execute(
+                    select(models.Host).where(
+                        models.Host.id == host_id
+                    )
+                ).scalar_one_or_none()
+                if host_row is not None:
+                    env = host_row.environment
+                    session.expunge(host_row)
+        env = env or "experiment"
+
+        # Compute the policy decision. An explicit ``approval_required``
+        # from the caller OR a decision-level requirement forces the
+        # job into the pending state.
+        decision = decision_for_command(
+            command, environment=env, risk_level=risk_level
+        )
+        if decision.blocked:
+            raise JobServiceError(
+                f"command blocked by policy: {decision.reason}"
+            )
+        computed_risk = decision.risk_level.value
+        approval_status = (
+            "pending"
+            if (approval_required or decision.approval_required)
+            else "not_required"
+        )
         now = _now()
         job = models.Job(
             id=uuid.uuid4().hex,
@@ -165,7 +197,7 @@ class JobService:
             command_summary=command[:2048],
             requested_by_user_id=actor_user_id,
             status="queued",
-            risk_level=risk_level,
+            risk_level=computed_risk,
             approval_status=approval_status,
             approval_requested_at=now if approval_required else None,
             timeout_seconds=timeout_seconds,
