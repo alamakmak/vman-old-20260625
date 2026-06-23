@@ -26,6 +26,8 @@ import datetime as dt
 import re
 import uuid
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 import yaml
 
@@ -37,9 +39,37 @@ from vman.services.jobs import JobService
 
 SUPPORTED_SCHEMA_VERSION = 1
 
+# Path to the on-disk recipes shipped with VMAN. Tasks 14+ add YAML
+# files here; the loader picks them up automatically. The default
+# points to ``<repo>/backend/vman/recipes/builtin`` which is created
+# in the bootstrap and already hosts the healthcheck recipe. Tests
+# can override this path via the ``VMAN_BUILTIN_RECIPES_DIR`` env var
+# (see ``builtin_recipes_dir`` below).
+_DEFAULT_BUILTIN_DIR = (
+    Path(__file__).resolve().parent.parent / "recipes" / "builtin"
+)
+
+
+def builtin_recipes_dir() -> Path:
+    """Return the directory that holds the on-disk built-in recipes.
+
+    Centralised so tests can monkey-patch the location without
+    duplicating the path resolution in three different places.
+    """
+    import os
+
+    override = os.environ.get("VMAN_BUILTIN_RECIPES_DIR")
+    if override:
+        return Path(override)
+    return _DEFAULT_BUILTIN_DIR
+
 
 class RecipeSchemaError(Exception):
     """Raised when a recipe fails schema validation."""
+
+
+class RecipeNotFoundError(Exception):
+    """Raised when a built-in recipe cannot be located on disk."""
 
 
 _REQUIRED_TOP_KEYS = frozenset({"schema_version", "name", "version"})
@@ -410,10 +440,140 @@ class RecipeEngine:
             session.commit()
 
 
+# --------------------------------------------------------------------------- #
+# Built-in recipe registry (Task 18)
+# --------------------------------------------------------------------------- #
+
+
+def _recipe_summary(recipe):
+    """Compact summary used by the recipe list / detail endpoints.
+
+    The summary exposes only metadata; the full YAML body is fetched
+    separately through ``load_builtin_recipe``. Keeping the list
+    response narrow lets the dashboard render a recipe catalogue
+    without paying the cost of sending every recipe body to every
+    client.
+    """
+    return {
+        "name": str(recipe.get("name", "")),
+        "version": str(recipe.get("version", "0.0.0")),
+        "description": str(recipe.get("description", "") or ""),
+        "risk_level": str(recipe.get("risk_level", "low")),
+        "step_count": len(recipe.get("steps", []) or []),
+        "has_preflight": bool(recipe.get("preflight")),
+        "has_verify": bool(recipe.get("verify")),
+        "has_rollback": bool(recipe.get("rollback")),
+        "vars": _summarise_vars(recipe.get("vars", {}) or {}),
+        "supported_os": recipe.get("supported_os", {}) or {},
+        "policy": recipe.get("policy", {}) or {},
+        "source": "builtin",
+    }
+
+
+def _summarise_vars(spec):
+    """Flatten the recipe's ``vars`` block into UI-friendly metadata.
+
+    Recipe authors can either declare a variable as a bare scalar
+    (e.g. ``port: 8080``) or as a mapping with ``type``, ``default``,
+    and ``description`` keys. The form view needs to know whether a
+    default is present, the declared type, and a description for the
+    tooltip / help text. This helper normalises both shapes.
+    """
+    out: dict[str, dict] = {}
+    for name, raw in spec.items():
+        if isinstance(raw, dict):
+            vtype = raw.get("type", "string")
+            out[name] = {
+                "type": str(vtype),
+                "default": raw.get("default"),
+                "description": str(raw.get("description", "") or ""),
+                "required": "default" not in raw,
+            }
+        else:
+            out[name] = {
+                "type": "string",
+                "default": raw,
+                "description": "",
+                "required": False,
+            }
+    return out
+
+
+@lru_cache(maxsize=1)
+def _builtin_recipe_index() -> dict[str, Path]:
+    """Map ``recipe.name`` -> YAML file path on disk.
+
+    The function caches the result for the lifetime of the process.
+    Tests that need a fresh view can call ``load_builtin_recipes.cache_clear()``
+    or set the ``VMAN_BUILTIN_RECIPES_DIR`` env var to point at a
+    temporary directory.
+    """
+    directory = builtin_recipes_dir()
+    if not directory.exists():
+        return {}
+    index: dict[str, Path] = {}
+    for path in sorted(directory.glob("*.yaml")):
+        try:
+            text = path.read_text(encoding="utf-8")
+            recipe = parse_recipe_text(text)
+        except (RecipeSchemaError, OSError):
+            # Skip files that fail validation; the validate endpoint
+            # is the right place to surface parse errors to the user.
+            continue
+        name = str(recipe.get("name", "")).strip()
+        if not name:
+            continue
+        # If two files declare the same recipe name, the alphabetically
+        # later one wins.  This is documented behaviour so users have a
+        # way to override a built-in by dropping a higher-priority
+        # YAML in the directory.
+        index[name] = path
+    return index
+
+
+def list_builtin_recipes() -> list[dict]:
+    """Return summaries for every built-in recipe VMAN ships with."""
+    out: list[dict] = []
+    for path in _builtin_recipe_index().values():
+        try:
+            recipe = parse_recipe_text(path.read_text(encoding="utf-8"))
+        except (RecipeSchemaError, OSError):
+            continue
+        out.append(_recipe_summary(recipe))
+    out.sort(key=lambda r: r.get("name", ""))
+    return out
+
+
+def get_builtin_recipe_summary(name: str) -> dict:
+    """Return a single built-in recipe summary by name.
+
+    Raises :class:`RecipeNotFoundError` when the recipe does not exist
+    on disk; the HTTP layer translates this to 404.
+    """
+    index = _builtin_recipe_index()
+    path = index.get(name)
+    if path is None:
+        raise RecipeNotFoundError(f"recipe not found: {name}")
+    recipe = parse_recipe_text(path.read_text(encoding="utf-8"))
+    summary = _recipe_summary(recipe)
+    summary["yaml"] = path.read_text(encoding="utf-8")
+    return summary
+
+
+def clear_builtin_recipe_cache() -> None:
+    """Reset the cached built-in recipe index. Test helper."""
+    _builtin_recipe_index.cache_clear()
+
+
 __all__ = [
     "RecipeEngine",
+    "RecipeNotFoundError",
     "RecipeSchemaError",
     "StepOutcome",
+    "builtin_recipes_dir",
+    "clear_builtin_recipe_cache",
+    "get_builtin_recipe_summary",
+    "list_builtin_recipes",
     "parse_recipe_text",
     "render_text",
     "validate_recipe",

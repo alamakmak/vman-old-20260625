@@ -1,4 +1,4 @@
-"""Recipe HTTP routes (Milestone 4 / Task 13)."""
+"""Recipe HTTP routes (Milestone 4 / Task 13 + Task 18)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,10 @@ from vman.db.session import get_sessionmaker
 from vman.security.csrf import require_csrf
 from vman.services.recipe_engine import (
     RecipeEngine,
+    RecipeNotFoundError,
     RecipeSchemaError,
+    get_builtin_recipe_summary,
+    list_builtin_recipes,
     parse_recipe_text,
 )
 
@@ -135,24 +138,25 @@ def run_recipe(
 
 @router.get("")
 def list_recipes(_user: CurrentUser) -> list[dict]:
-    """Return the built-in recipes known to the engine.
+    """Return summaries of every built-in recipe VMAN knows about.
 
-    For the MVP the engine only knows about recipes registered via
-    file import (Task 14+) or stored in the recipes table; until that
-    table exists this endpoint returns an empty list. The endpoint
-    is wired so the dashboard can hit it without code changes later.
+    Task 18 wires the dashboard's recipe catalogue to this endpoint.
+    For the MVP the registry only contains the recipes shipped under
+    ``backend/vman/recipes/builtin``; future tasks may add a
+    user-uploaded registry on top of the same shape.
     """
-    return []
+    return list_builtin_recipes()
 
 
 @router.get("/{name}")
 def get_recipe(name: str, _user: CurrentUser) -> dict:
-    return {
-        "name": name,
-        "version": "0.0.0",
-        "source": "builtin",
-        "risk_level": "low",
-    }
+    """Return one built-in recipe (summary + raw YAML body)."""
+    try:
+        return get_builtin_recipe_summary(name)
+    except RecipeNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
 
 
 __all__ = ["router"]

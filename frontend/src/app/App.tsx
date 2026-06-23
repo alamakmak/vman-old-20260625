@@ -12,6 +12,8 @@ import { HostDetailPage } from "@/pages/HostsDetailPage";
 import { HostFormPage } from "@/pages/HostFormPage";
 import { JobsListPage } from "@/pages/JobsListPage";
 import { JobDetailPage } from "@/pages/JobDetailPage";
+import { RecipesListPage } from "@/pages/RecipesListPage";
+import { RecipeDetailPage } from "@/pages/RecipeDetailPage";
 
 const router = createBrowserRouter([
   {
@@ -36,7 +38,8 @@ const router = createBrowserRouter([
       { path: "hosts/:hostId/edit", element: <HostFormPage mode="edit" /> },
       { path: "jobs", element: <JobsListPage /> },
       { path: "jobs/:jobId", element: <JobDetailPage /> },
-      { path: "recipes", element: <OverviewPage /> },
+      { path: "recipes", element: <RecipesListPage /> },
+      { path: "recipes/:name", element: <RecipeDetailPage /> },
       { path: "logs", element: <OverviewPage /> },
       { path: "audit", element: <OverviewPage /> },
       { path: "terminal", element: <OverviewPage /> },
