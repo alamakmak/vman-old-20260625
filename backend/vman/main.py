@@ -68,6 +68,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from vman.api.routes_auth import router as auth_router
 
     app.include_router(auth_router)
+    from vman.api.routes_audit import router as audit_router
+    app.include_router(audit_router)
 
     # ------------------------------------------------------------------ #
     # CORS + preflight handling

@@ -16,7 +16,9 @@ from vman.api.deps import (
     client_ip,
 )
 from vman.db import models
+from vman.db.session import get_sessionmaker
 from vman.schemas.auth import LoginRequest, SetupRequest, UserOut
+from vman.security.audit import AuditService
 from vman.security.auth import (
     DEFAULT_SESSION_TTL,
     generate_session_token,
@@ -68,6 +70,11 @@ def _set_session_cookie(
 # --------------------------------------------------------------------------- #
 
 
+
+
+def _audit() -> AuditService:
+    return AuditService(session_factory=get_sessionmaker())
+
 @router.post(
     "/setup",
     response_model=UserOut,
@@ -103,6 +110,14 @@ def setup_first_admin(
     db.add(user)
     db.commit()
     db.refresh(user)
+    _audit().record(
+        actor_user_id=user.id,
+        actor_type="user",
+        action="auth.setup",
+        resource_type="user",
+        resource_id=user.id,
+        metadata={"username": user.username, "role": user.role},
+    )
     return _user_to_out(user)
 
 
@@ -139,6 +154,16 @@ def login(
         _decoy_hash = "$argon2id$v=19$m=65536,t=2,p=2$" + "x" * 22 + "$" + "y" * 43
         verify_password(payload.password, _decoy_hash)
         limiter.record_failure(ip)
+        _audit().record(
+            actor_user_id=None,
+            actor_type="user",
+            action="auth.login.failure",
+            resource_type="user",
+            resource_id=user.id if user else "",
+            ip_address=ip,
+            user_agent=(request.headers.get("user-agent") or "")[:512] or None,
+            metadata={"username": payload.username, "reason": "no_user_or_no_password"},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid credentials",
@@ -146,6 +171,16 @@ def login(
 
     if user.disabled_at is not None:
         limiter.record_failure(ip)
+        _audit().record(
+            actor_user_id=user.id,
+            actor_type="user",
+            action="auth.login.failure",
+            resource_type="user",
+            resource_id=user.id,
+            ip_address=ip,
+            user_agent=(request.headers.get("user-agent") or "")[:512] or None,
+            metadata={"username": payload.username, "reason": "disabled"},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid credentials",
@@ -153,6 +188,16 @@ def login(
 
     if not verify_password(payload.password, user.password_hash):
         limiter.record_failure(ip)
+        _audit().record(
+            actor_user_id=user.id,
+            actor_type="user",
+            action="auth.login.failure",
+            resource_type="user",
+            resource_id=user.id,
+            ip_address=ip,
+            user_agent=(request.headers.get("user-agent") or "")[:512] or None,
+            metadata={"username": payload.username, "reason": "bad_password"},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid credentials",
@@ -183,6 +228,16 @@ def login(
     # storing it lets us revoke CSRF independently of session later.)
     session.csrf_token_hash = hash_csrf_token(csrf_token)
     db.commit()
+    _audit().record(
+        actor_user_id=user.id,
+        actor_type="user",
+        action="auth.login.success",
+        resource_type="user",
+        resource_id=user.id,
+        ip_address=ip,
+        user_agent=(request.headers.get("user-agent") or "")[:512] or None,
+        metadata={"username": user.username, "session_id": session.id},
+    )
     return _user_to_out(user)
 
 
@@ -215,6 +270,13 @@ def logout(
         key=SESSION_COOKIE_NAME, path="/", samesite="lax"
     )
     clear_csrf_cookie(response)
+    _audit().record(
+        actor_user_id=user.id,
+        actor_type="user",
+        action="auth.logout",
+        resource_type="user",
+        resource_id=user.id,
+    )
     return {"status": "ok"}
 
 
