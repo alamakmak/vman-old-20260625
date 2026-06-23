@@ -75,6 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(hosts_router)
     from vman.api.routes_jobs import router as jobs_router
     app.include_router(jobs_router)
+    from vman.api.routes_recipes import router as recipes_router
+    app.include_router(recipes_router)
 
     # ------------------------------------------------------------------ #
     # Background worker (Milestone 3 / Task 11)
