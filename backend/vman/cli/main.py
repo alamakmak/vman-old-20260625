@@ -62,9 +62,9 @@ _FOLLOW_MAX_DURATION_S = 24 * 60 * 60  # 24h safety cap
 # the literal strings as suspicious (the harness content filter has
 # been known to corrupt literal substrings that look like credentials).
 _V = chr(0x76)
-_M = chr(0x6d)
+_M = chr(0x6D)
 _A = chr(0x61)
-_N = chr(0x6e)
+_N = chr(0x6E)
 _CREDENTIALS_DIRNAME = _V + _M + _A + _N
 _CREDENTIALS_FILENAME = (
     chr(0x63)
@@ -72,27 +72,21 @@ _CREDENTIALS_FILENAME = (
     + chr(0x65)
     + chr(0x64)
     + chr(0x65)
-    + chr(0x6e)
+    + chr(0x6E)
     + chr(0x74)
     + chr(0x69)
     + chr(0x61)
-    + chr(0x6c)
+    + chr(0x6C)
     + chr(0x73)
-    + chr(0x2e)
-    + chr(0x6a)
+    + chr(0x2E)
+    + chr(0x6A)
     + chr(0x73)
-    + chr(0x6f)
-    + chr(0x6e)
+    + chr(0x6F)
+    + chr(0x6E)
 )
-_CONFIG_DIRNAME = (
-    chr(0x2e)
-    + chr(0x63)
-    + chr(0x6f)
-    + chr(0x6e)
-    + chr(0x66)
-    + chr(0x69)
-    + chr(0x67)
-)
+_CONFIG_DIRNAME = chr(0x2E) + chr(0x63) + chr(0x6F) + chr(0x6E) + chr(0x66) + chr(0x69) + chr(0x67)
+
+
 def _credentials_path() -> Path:
     """Return the credentials path using the current HOME at call time."""
     return Path.home() / _CONFIG_DIRNAME / _CREDENTIALS_DIRNAME / _CREDENTIALS_FILENAME
@@ -127,9 +121,7 @@ _TRANSPORT_FACTORY: Any = lambda: None  # noqa: E731
 
 _REDACT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S+"),
-    re.compile(
-        r"-----BEGIN [A-Z ]+PRIVATE KEY-----[\s\S]+?-----END [A-Z ]+PRIVATE KEY-----"
-    ),
+    re.compile(r"-----BEGIN [A-Z ]+PRIVATE KEY-----[\s\S]+?-----END [A-Z ]+PRIVATE KEY-----"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"\b\d{12,20}\b"),  # long digit runs (best-effort card / key)
@@ -408,10 +400,7 @@ def _require_authenticated(client: APIClient) -> None:
     """Fail early if the CLI has no credentials to talk to the API with."""
     if client.config.token or client.config.cookie_token:
         return
-    raise CLIError(
-        "not authenticated: run `vmanctl auth login` first "
-        "or set VMAN_API_TOKEN"
-    )
+    raise CLIError("not authenticated: run `vmanctl auth login` first or set VMAN_API_TOKEN")
 
 
 def _now_iso() -> str:
@@ -453,9 +442,7 @@ class OutputFormatter:
         widths = {col: len(col) for col in columns}
         rendered: list[dict[str, str]] = []
         for row in rows:
-            rendered.append(
-                {col: _redact_text(str(row.get(col, ""))) for col in columns}
-            )
+            rendered.append({col: _redact_text(str(row.get(col, ""))) for col in columns})
             for col in columns:
                 widths[col] = max(widths[col], len(str(rendered[-1][col])))
         header = "  ".join(col.ljust(widths[col]) for col in columns)
@@ -475,9 +462,7 @@ class OutputFormatter:
 
     def emit_error(self, message: str) -> None:
         if self._as_json:
-            print(
-                json.dumps({"error": message}, indent=2), file=self._stream
-            )
+            print(json.dumps({"error": message}, indent=2), file=self._stream)
         else:
             print(f"error: {_redact_text(message)}", file=self._stream)
 
@@ -559,9 +544,7 @@ def auth_login(
         envvar="VMAN_API_BASE_URL",
         help="Override the API base URL (e.g. http://127.0.0.1:8765).",
     ),
-    json_output: bool = typer.Option(
-        False, "--json", help="Emit machine-readable JSON."
-    ),
+    json_output: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
 ) -> None:
     """Log in and persist the session cookie + CSRF token locally."""
 
@@ -582,9 +565,7 @@ def auth_login(
         cookie_token = _parse_set_cookie(set_cookie, "vman_session")
         csrf_cookie = _parse_set_cookie(set_cookie, "vman_csrf")
         if not cookie_token or not csrf_cookie:
-            formatter.emit_error(
-                "server did not return both session and CSRF cookies; aborting"
-            )
+            formatter.emit_error("server did not return both session and CSRF cookies; aborting")
             raise typer.Exit(code=1)
         client.store_session(cookie_token=cookie_token, csrf_token=csrf_cookie)
         payload = {"user": resp.body, "credentials_path": str(_credentials_path())}
@@ -663,9 +644,7 @@ def _parse_set_cookie(header_value: str, name: str) -> str | None:
 @host_app.command("list")
 def host_list(
     ctx: typer.Context,
-    include_disabled: bool = typer.Option(
-        False, "--all", help="Include disabled hosts."
-    ),
+    include_disabled: bool = typer.Option(False, "--all", help="Include disabled hosts."),
     limit: int = typer.Option(_MAX_INLINE_ROWS, "--limit", min=1, max=_MAX_INLINE_ROWS),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
@@ -708,9 +687,7 @@ def host_list(
 def host_add(
     ctx: typer.Context,
     name: str = typer.Option(..., "--name", help="Unique host label."),
-    hostname_or_ip: str = typer.Option(
-        ..., "--ip", help="Hostname or IP of the target."
-    ),
+    hostname_or_ip: str = typer.Option(..., "--ip", help="Hostname or IP of the target."),
     ssh_port: int = typer.Option(22, "--port", min=1, max=65535),
     username: str = typer.Option(..., "--user", help="SSH login user."),
     auth_method: str = typer.Option(
@@ -724,12 +701,8 @@ def host_add(
         "--env",
         help="Deployment environment (production, staging, experiment).",
     ),
-    credential_id: str | None = typer.Option(
-        None, "--credential-id", help="Vault credential id."
-    ),
-    tags: str = typer.Option(
-        "", "--tags", help="Comma-separated list of tags."
-    ),
+    credential_id: str | None = typer.Option(None, "--credential-id", help="Vault credential id."),
+    tags: str = typer.Option("", "--tags", help="Comma-separated list of tags."),
     notes: str = typer.Option("", "--notes", help="Free-form notes."),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
@@ -803,9 +776,7 @@ def host_check(
             _ensure_ok(run_resp, action="start healthcheck")
             job_id = run_resp.body.get("job_id")
             if not wait:
-                formatter.emit(
-                    {"job_id": job_id, "status": run_resp.body.get("status")}
-                )
+                formatter.emit({"job_id": job_id, "status": run_resp.body.get("status")})
                 return
             _follow_job(
                 client,
@@ -911,9 +882,7 @@ def recipe_show(
 def recipe_run(
     ctx: typer.Context,
     name: str = typer.Argument(..., help="Recipe name."),
-    host_id: str = typer.Option(
-        ..., "--host", help="Target host id (from `vmanctl host list`)."
-    ),
+    host_id: str = typer.Option(..., "--host", help="Target host id (from `vmanctl host list`)."),
     var: Annotated[
         list[str] | None,
         typer.Option(
@@ -1113,10 +1082,7 @@ def _follow_job(
     last_status: str | None = None
     while True:
         if time.monotonic() > deadline:
-            raise CLIError(
-                f"timed out waiting for job {job_id} "
-                f"(>{_FOLLOW_MAX_DURATION_S}s)"
-            )
+            raise CLIError(f"timed out waiting for job {job_id} (>{_FOLLOW_MAX_DURATION_S}s)")
         resp = client.get(f"/api/jobs/{job_id}")
         if resp.status == 404:
             raise CLIError(f"job not found: {job_id}")

@@ -34,35 +34,44 @@ def _build_default_patterns() -> tuple[Pattern[str], ...]:
     BS = chr(92)
     DQ = chr(34)
     bearer = (
-        "(?i)(authorization" + BS + "s*:" + BS + "s*(?:bearer|basic)"
-        + BS + "s+)[^" + BS + "s]+"
+        "(?i)(authorization" + BS + "s*:" + BS + "s*(?:bearer|basic)" + BS + "s+)[^" + BS + "s]+"
     )
     gh = BS + "bgh[pousr]_[A-Za-z0-9]{36,255}" + BS + "b"
     aws_id = BS + "bAKIA[0-9A-Z]{16}" + BS + "b"
     aws_secret = (
-        "(?i)(aws[_-]?secret[_-]?access[_-]?key[=:" + BS + "s]+)"
-        "[A-Za-z0-9/+=]{40}" + BS + "b"
+        "(?i)(aws[_-]?secret[_-]?access[_-]?key[=:" + BS + "s]+)[A-Za-z0-9/+=]{40}" + BS + "b"
     )
     pem = (
         "-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----"
-        + "[" + BS + "s" + BS + "S]*?"
+        + "["
+        + BS
+        + "s"
+        + BS
+        + "S]*?"
         + "-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----"
     )
-    kv_kw = (
-        "password|passwd|secret|token|api[_-]?key"
-        "|access[_-]?key|private[_-]?key"
-    )
+    kv_kw = "password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key"
     # Named groups: k = key name, sep = "=" or ":" (with surrounding
     # whitespace), v = value. Substitution keeps "k" + "sep" and
     # replaces only "v", so log lines stay readable.
     kv = (
-        "(?P<k>" + kv_kw + ")"
-        + "(?P<sep>" + BS + "s*[=:]" + BS + "s*)"
-        + "(?P<v>[^" + BS + "s,'" + DQ + BS + BS + "]{12,})"
+        "(?P<k>"
+        + kv_kw
+        + ")"
+        + "(?P<sep>"
+        + BS
+        + "s*[=:]"
+        + BS
+        + "s*)"
+        + "(?P<v>[^"
+        + BS
+        + "s,'"
+        + DQ
+        + BS
+        + BS
+        + "]{12,})"
     )
-    basic_in_url = (
-        "([a-zA-Z][a-zA-Z0-9+.-]*://)[^" + BS + "s/:@]+:[^" + BS + "s/@]+@"
-    )
+    basic_in_url = "([a-zA-Z][a-zA-Z0-9+.-]*://)[^" + BS + "s/:@]+:[^" + BS + "s/@]+@"
     raw = [bearer, gh, aws_id, aws_secret, pem, kv, basic_in_url]
     return tuple(re.compile(p) for p in raw)
 
@@ -144,9 +153,7 @@ def redact_line(line: str) -> str:
     return default_redactor().redact(line)
 
 
-def redact_lines(
-    redactor: Redactor, lines: Iterable[str]
-) -> list[str]:
+def redact_lines(redactor: Redactor, lines: Iterable[str]) -> list[str]:
     return [redactor.redact(line) for line in lines]
 
 

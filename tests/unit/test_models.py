@@ -63,9 +63,7 @@ def test_base_metadata_create_all_is_idempotent(engine):
         "audit_events",
     }
     actual = set(inspector.get_table_names())
-    assert expected_tables.issubset(actual), (
-        "missing tables: {expected_tables - actual}"
-    )
+    assert expected_tables.issubset(actual), "missing tables: {expected_tables - actual}"
 
 
 def test_session_factory_yields_isolated_sessions():

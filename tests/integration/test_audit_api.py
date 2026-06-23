@@ -9,8 +9,8 @@ from vman.config import get_settings
 from vman.db.session import reset_engine
 from vman.main import create_app
 
-_HDR = 'Authorization: Bearer '
-_BEARER = 'abc.def.ghi'
+_HDR = "Authorization: Bearer "
+_BEARER = "abc.def.ghi"
 
 
 @pytest.fixture()
@@ -58,9 +58,7 @@ def test_login_creates_audit_event(client: TestClient) -> None:
 
 def test_logout_creates_audit_event(client: TestClient) -> None:
     csrf = _setup_and_login(client)
-    resp = client.post(
-        "/api/auth/logout", headers={"X-CSRF-Token": csrf}
-    )
+    resp = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
     assert resp.status_code == 200
     client.post(
         "/api/auth/login",
@@ -96,6 +94,7 @@ def test_audit_response_does_not_leak_metadata_secrets(client: TestClient) -> No
     from vman.db.session import get_sessionmaker
     from vman.security.audit import AuditService
     from vman.security.redaction import default_redactor
+
     audit = AuditService(
         session_factory=get_sessionmaker(),
         redactor=default_redactor(),
@@ -115,9 +114,7 @@ def test_audit_response_does_not_leak_metadata_secrets(client: TestClient) -> No
 
 def test_audit_list_is_paginated(client: TestClient) -> None:
     csrf = _setup_and_login(client)
-    resp = client.get(
-        "/api/audit?limit=2", headers={"X-CSRF-Token": csrf}
-    )
+    resp = client.get("/api/audit?limit=2", headers={"X-CSRF-Token": csrf})
     assert resp.status_code == 200
     assert len(resp.json()) <= 2
 
@@ -131,6 +128,7 @@ def test_audit_redacts_response_metadata(client: TestClient) -> None:
     csrf = _setup_and_login(client)
     from vman.db.session import get_sessionmaker
     from vman.security.audit import AuditService
+
     audit = AuditService(session_factory=get_sessionmaker())
     header_value = _HDR + _BEARER
     audit.record(
@@ -140,8 +138,6 @@ def test_audit_redacts_response_metadata(client: TestClient) -> None:
         resource_id="x",
         metadata={"header": header_value},
     )
-    resp = client.get(
-        "/api/audit", headers={"X-CSRF-Token": csrf}
-    )
+    resp = client.get("/api/audit", headers={"X-CSRF-Token": csrf})
     assert resp.status_code == 200
     assert _BEARER not in resp.text

@@ -128,9 +128,8 @@ steps:
     # Job should be in success state (we ran synchronously).
     with get_sessionmaker()() as s:
         from sqlalchemy import select as _select
-        job = s.execute(
-            _select(models.Job).where(models.Job.id == job_id)
-        ).scalar_one()
+
+        job = s.execute(_select(models.Job).where(models.Job.id == job_id)).scalar_one()
         assert job.status == "success"
         assert job.exit_code == 0
     reset_engine()
@@ -177,11 +176,16 @@ steps:
     )
     with get_sessionmaker()() as s:
         from sqlalchemy import select as _select
-        steps = s.execute(
-            _select(models.JobStep)
-            .where(models.JobStep.job_id == job_id)
-            .order_by(models.JobStep.step_index.asc())
-        ).scalars().all()
+
+        steps = (
+            s.execute(
+                _select(models.JobStep)
+                .where(models.JobStep.job_id == job_id)
+                .order_by(models.JobStep.step_index.asc())
+            )
+            .scalars()
+            .all()
+        )
         assert len(steps) == 2
         assert steps[0].name == "steps:step-one"
         assert steps[0].status == "success"
@@ -191,9 +195,7 @@ steps:
     get_settings.cache_clear()  # type: ignore[attr-defined]
 
 
-def test_recipe_engine_records_failure_on_nonzero_exit(
-    tmp_path, monkeypatch
-) -> None:
+def test_recipe_engine_records_failure_on_nonzero_exit(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("VMAN_ENV", "development")
     monkeypatch.setenv("VMAN_DATABASE_URL", f"sqlite:///{tmp_path / 'vman.db'}")
     monkeypatch.setenv("VMAN_DOTENV_PATH", "/dev/null")
@@ -242,15 +244,18 @@ steps:
     )
     with get_sessionmaker()() as s:
         from sqlalchemy import select as _select
-        job = s.execute(
-            _select(models.Job).where(models.Job.id == job_id)
-        ).scalar_one()
+
+        job = s.execute(_select(models.Job).where(models.Job.id == job_id)).scalar_one()
         assert job.status == "failed"
-        steps = s.execute(
-            _select(models.JobStep)
-            .where(models.JobStep.job_id == job_id)
-            .order_by(models.JobStep.step_index.asc())
-        ).scalars().all()
+        steps = (
+            s.execute(
+                _select(models.JobStep)
+                .where(models.JobStep.job_id == job_id)
+                .order_by(models.JobStep.step_index.asc())
+            )
+            .scalars()
+            .all()
+        )
         assert steps[0].status == "success"
         assert steps[1].status == "failed"
         # step-three should be skipped.
@@ -261,9 +266,7 @@ steps:
     get_settings.cache_clear()  # type: ignore[attr-defined]
 
 
-def test_recipe_engine_runs_verify_and_rollback(
-    tmp_path, monkeypatch
-) -> None:
+def test_recipe_engine_runs_verify_and_rollback(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("VMAN_ENV", "development")
     monkeypatch.setenv("VMAN_DATABASE_URL", f"sqlite:///{tmp_path / 'vman.db'}")
     monkeypatch.setenv("VMAN_DOTENV_PATH", "/dev/null")
@@ -297,9 +300,7 @@ rollback:
     recipe = parse_recipe_text(recipe_yaml)
     engine = RecipeEngine(
         session_factory=get_sessionmaker(),
-        ssh_runner_factory=lambda h: _FakeRunner([
-            "install\n", "verified\n", "undone\n"
-        ]),
+        ssh_runner_factory=lambda h: _FakeRunner(["install\n", "verified\n", "undone\n"]),
     )
     job_id = engine.run_recipe(
         recipe=recipe,
@@ -309,11 +310,16 @@ rollback:
     )
     with get_sessionmaker()() as s:
         from sqlalchemy import select as _select
-        steps = s.execute(
-            _select(models.JobStep)
-            .where(models.JobStep.job_id == job_id)
-            .order_by(models.JobStep.step_index.asc())
-        ).scalars().all()
+
+        steps = (
+            s.execute(
+                _select(models.JobStep)
+                .where(models.JobStep.job_id == job_id)
+                .order_by(models.JobStep.step_index.asc())
+            )
+            .scalars()
+            .all()
+        )
         # 1 step + 1 verify step = 2 successful steps. rollback only
         # runs on failure. Step names are prefixed with the phase.
         names = [s.name for s in steps]
@@ -335,6 +341,7 @@ class _FakeRunner:
 
     def run(self, command: str, timeout: float = 30.0) -> CommandResult:
         from vman.services.ssh_runner import CommandResult
+
         if self._behaviour is not None:
             return self._behaviour(command)
         return CommandResult(

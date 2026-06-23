@@ -73,12 +73,8 @@ def _seed_host(db_path) -> str:
                 ssh_port=22,
                 username="root",
                 auth_method="key",
-                created_at=__import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc
-                ),
-                updated_at=__import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc
-                ),
+                created_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                updated_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             )
         )
     eng.dispose()
@@ -122,9 +118,7 @@ def _iter_sse_events(response, *, timeout: float = 4.0) -> Iterator[dict]:
             return
 
 
-def test_sse_stream_returns_history_on_connect(
-    client: TestClient, tmp_path
-) -> None:
+def test_sse_stream_returns_history_on_connect(client: TestClient, tmp_path) -> None:
     """A fresh subscriber sees the broker's history snapshot."""
 
     csrf = _setup_and_login(client)
@@ -190,9 +184,7 @@ def test_sse_stream_streams_live_events_then_closes_on_terminal(
     thread.start()
     # Give the consumer time to subscribe before we publish.
     time.sleep(0.5)
-    cancel = client.post(
-        f"/api/jobs/{job_id}/cancel", headers=_csrf(csrf)
-    )
+    cancel = client.post(f"/api/jobs/{job_id}/cancel", headers=_csrf(csrf))
     assert cancel.status_code == 200
     thread.join(timeout=5.0)
     assert not thread.is_alive(), "SSE stream did not close on terminal status"
@@ -217,9 +209,7 @@ def test_sse_stream_redacts_lines(client: TestClient, tmp_path) -> None:
 
     broker: JobEventBroker = client.app.state.events
     svc = JobService(session_factory=get_sessionmaker(), broker=broker)
-    svc.append_log(
-        job_id=job_id, stream="stdout", line="echo sse-secret-xyz"
-    )
+    svc.append_log(job_id=job_id, stream="stdout", line="echo sse-secret-xyz")
     # Push a terminal status to close the stream promptly.
     svc.cancel(job_id=job_id, actor_user_id=None)
 

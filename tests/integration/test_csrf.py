@@ -27,9 +27,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("VMAN_ENV", "development")
     monkeypatch.setenv("VMAN_DATABASE_URL", f"sqlite:///{db_path}")
     monkeypatch.setenv("VMAN_DOTENV_PATH", "/dev/null")
-    monkeypatch.setenv(
-        "VMAN_ALLOWED_ORIGINS", "https://allowed.example.com"
-    )
+    monkeypatch.setenv("VMAN_ALLOWED_ORIGINS", "https://allowed.example.com")
     reset_engine()
     get_settings.cache_clear()  # type: ignore[attr-defined]
     from sqlalchemy import create_engine
@@ -75,9 +73,7 @@ def test_post_with_mismatched_csrf_is_rejected(client: TestClient) -> None:
     _setup_and_login(client)
     # Set the CSRF cookie but send a different header value.
     client.cookies.set("vman_csrf", "good-token")
-    resp = client.post(
-        "/api/auth/logout", headers={"X-CSRF-Token": "wrong-token"}
-    )
+    resp = client.post("/api/auth/logout", headers={"X-CSRF-Token": "wrong-token"})
     assert resp.status_code == 403
 
 
@@ -86,9 +82,7 @@ def test_post_with_matching_csrf_succeeds(client: TestClient) -> None:
     # The login response sets vman_csrf; mirror it into the header.
     csrf = client.cookies.get("vman_csrf")
     assert csrf, "no vman_csrf cookie after login"
-    resp = client.post(
-        "/api/auth/logout", headers={"X-CSRF-Token": csrf}
-    )
+    resp = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
     assert resp.status_code == 200
 
 
@@ -129,10 +123,7 @@ def test_cors_allows_listed_origin(client: TestClient) -> None:
         headers={"Origin": "https://allowed.example.com"},
     )
     # Allowed origin -> Access-Control-Allow-Origin is set.
-    assert (
-        resp.headers.get("access-control-allow-origin")
-        == "https://allowed.example.com"
-    )
+    assert resp.headers.get("access-control-allow-origin") == "https://allowed.example.com"
 
 
 def test_cors_preflight_succeeds_for_allowed_origin(client: TestClient) -> None:
@@ -160,3 +151,23 @@ def test_cors_preflight_blocks_disallowed_origin(client: TestClient) -> None:
     methods = resp.headers.get("Access-Control-Allow-Methods", "")
     # Either no header at all, or no POST method.
     assert "POST" not in methods.upper()
+
+
+def test_production_rejects_insecure_cors_origin(monkeypatch) -> None:
+    from vman.config import Settings
+
+    with pytest.raises(ValueError):
+        Settings(
+            env="production",
+            master_key="A" * 40,
+            session_secret="B" * 40,
+            allowed_origins="http://insecure.example.com",
+        )
+
+
+def test_cors_origin_matching_ignores_trailing_slash(client: TestClient) -> None:
+    resp = client.get(
+        "/api/health",
+        headers={"Origin": "https://allowed.example.com/"},
+    )
+    assert resp.headers.get("access-control-allow-origin") == "https://allowed.example.com/"

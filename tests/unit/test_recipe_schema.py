@@ -79,10 +79,7 @@ def test_recipe_invalid_risk_level_rejected() -> None:
 
 
 def test_recipe_steps_must_have_name_and_run() -> None:
-    bad = (
-        "schema_version: 1\nname: x\nversion: 0.1.0\n"
-        "steps:\n  - name: foo\n"
-    )  # missing run
+    bad = "schema_version: 1\nname: x\nversion: 0.1.0\nsteps:\n  - name: foo\n"  # missing run
     with pytest.raises(RecipeSchemaError):
         parse_recipe_text(bad)
 
@@ -94,9 +91,7 @@ def test_recipe_renders_simple_variable() -> None:
     # Render {{ service_port }} and confirm nothing crashes.
     from vman.services.recipe_engine import render_text
 
-    assert "8080" in render_text(
-        "echo port={{ service_port }}", recipe["vars"]
-    )
+    assert "8080" in render_text("echo port={{ service_port }}", recipe["vars"])
 
 
 def test_recipe_variable_substitution_does_not_eval() -> None:
@@ -105,9 +100,7 @@ def test_recipe_variable_substitution_does_not_eval() -> None:
 
     # Even if a variable value contains a backtick or semicolon, the
     # renderer must not interpret it.
-    out = render_text(
-        "echo {{ secret }}", {"secret": "$(rm -rf /)"}
-    )
+    out = render_text("echo {{ secret }}", {"secret": "$(rm -rf /)"})
     assert out == "echo $(rm -rf /)"
 
 
@@ -134,10 +127,7 @@ def test_recipe_validate_returns_recipe_dict() -> None:
 
 
 def test_recipe_rejects_non_string_steps_run() -> None:
-    bad = (
-        "schema_version: 1\nname: x\nversion: 0.1.0\n"
-        "steps:\n  - name: foo\n    run: 123\n"
-    )
+    bad = "schema_version: 1\nname: x\nversion: 0.1.0\nsteps:\n  - name: foo\n    run: 123\n"
     with pytest.raises(RecipeSchemaError):
         parse_recipe_text(bad)
 

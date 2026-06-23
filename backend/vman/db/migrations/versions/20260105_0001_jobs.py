@@ -22,12 +22,8 @@ def upgrade() -> None:
         sa.Column("id", sa.String(length=64), primary_key=True),
         sa.Column("host_id", sa.String(length=64), nullable=True),
         sa.Column("recipe_name", sa.String(length=128), nullable=True),
-        sa.Column(
-            "command_summary", sa.String(length=2048), nullable=False
-        ),
-        sa.Column(
-            "requested_by_user_id", sa.String(length=64), nullable=True
-        ),
+        sa.Column("command_summary", sa.String(length=2048), nullable=False),
+        sa.Column("requested_by_user_id", sa.String(length=64), nullable=True),
         sa.Column(
             "status",
             sa.String(length=16),
@@ -41,12 +37,8 @@ def upgrade() -> None:
             nullable=False,
             server_default="not_required",
         ),
-        sa.Column(
-            "approval_requested_at", sa.DateTime(timezone=True), nullable=True
-        ),
-        sa.Column(
-            "approved_by_user_id", sa.String(length=64), nullable=True
-        ),
+        sa.Column("approval_requested_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("approved_by_user_id", sa.String(length=64), nullable=True),
         sa.Column("approved_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
@@ -57,9 +49,7 @@ def upgrade() -> None:
             server_default="300",
         ),
         sa.Column("exit_code", sa.Integer(), nullable=True),
-        sa.Column(
-            "error_summary_redacted", sa.String(length=2048), nullable=True
-        ),
+        sa.Column("error_summary_redacted", sa.String(length=2048), nullable=True),
         sa.Column("idempotency_key", sa.String(length=128), nullable=True),
         sa.Column(
             "created_at",
@@ -74,13 +64,11 @@ def upgrade() -> None:
             server_default=sa.func.current_timestamp(),
         ),
         sa.CheckConstraint(
-            "status IN ('queued', 'running', 'success', 'failed', "
-            "'cancelled', 'denied')",
+            "status IN ('queued', 'running', 'success', 'failed', 'cancelled', 'denied')",
             name="ck_jobs_status",
         ),
         sa.CheckConstraint(
-            "approval_status IN ('not_required', 'pending', "
-            "'approved', 'denied')",
+            "approval_status IN ('not_required', 'pending', 'approved', 'denied')",
             name="ck_jobs_approval_status",
         ),
     )
@@ -108,13 +96,10 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("exit_code", sa.Integer(), nullable=True),
-        sa.Column(
-            "error_summary_redacted", sa.String(length=2048), nullable=True
-        ),
+        sa.Column("error_summary_redacted", sa.String(length=2048), nullable=True),
         sa.UniqueConstraint("job_id", "step_index", name="uq_job_steps_index"),
         sa.CheckConstraint(
-            "status IN ('queued', 'running', 'success', 'failed', "
-            "'cancelled', 'skipped')",
+            "status IN ('queued', 'running', 'success', 'failed', 'cancelled', 'skipped')",
             name="ck_job_steps_status",
         ),
     )

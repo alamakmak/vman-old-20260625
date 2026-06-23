@@ -162,9 +162,7 @@ class PolicyDecision:
         )
 
 
-_KNOWN_ENVIRONMENTS: frozenset[str] = frozenset(
-    {"experiment", "staging", "production"}
-)
+_KNOWN_ENVIRONMENTS: frozenset[str] = frozenset({"experiment", "staging", "production"})
 
 
 def decision_for_command(
@@ -203,9 +201,7 @@ def decision_for_recipe(
                 approval_required=False,
                 requires_typed_confirmation=False,
                 blocked=True,
-                reason=(
-                    f"recipe forbids environment={environment!r}"
-                ),
+                reason=(f"recipe forbids environment={environment!r}"),
             )
         if policy.get("requires_approval") is True:
             # Explicit override: even LOW risk on experiment needs approval.
@@ -241,9 +237,7 @@ def _decide(
     elif level == RiskLevel.CRITICAL:
         approval = True
         confirmation = True
-        reason_bits.append(
-            "critical / destructive action needs typed confirmation"
-        )
+        reason_bits.append("critical / destructive action needs typed confirmation")
     if reason_extra:
         reason_bits.append(f"context={reason_extra}")
     return PolicyDecision(
@@ -270,9 +264,7 @@ class PolicyEngine:
         environment: str = "experiment",
         risk_level: str | None = None,
     ) -> PolicyDecision:
-        return decision_for_command(
-            command, environment=environment, risk_level=risk_level
-        )
+        return decision_for_command(command, environment=environment, risk_level=risk_level)
 
     def decide_recipe(
         self,

@@ -83,9 +83,7 @@ class _Topic:
     __slots__ = ("history", "seq", "subscribers", "lock")
 
     def __init__(self, history_size: int) -> None:
-        self.history: collections.deque[JobEvent] = collections.deque(
-            maxlen=history_size
-        )
+        self.history: collections.deque[JobEvent] = collections.deque(maxlen=history_size)
         self.seq: int = 0
         self.subscribers: list[asyncio.Queue[JobEvent | None]] = []
         self.lock = threading.Lock()

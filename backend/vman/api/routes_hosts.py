@@ -82,9 +82,7 @@ def list_hosts(
 def get_host(host_id: str, user: CurrentUser) -> HostOut:
     row = _service().get(host_id)
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="host not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="host not found")
     return _to_out(row)
 
 
@@ -93,9 +91,7 @@ def get_host(host_id: str, user: CurrentUser) -> HostOut:
 # --------------------------------------------------------------------------- #
 
 
-@router.post(
-    "", response_model=HostOut, status_code=status.HTTP_201_CREATED
-)
+@router.post("", response_model=HostOut, status_code=status.HTTP_201_CREATED)
 def create_host(
     payload: HostCreate,
     user: CurrentUser,
@@ -118,9 +114,7 @@ def create_host(
             notes=payload.notes,
         )
     except HostServiceError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return _to_out(host)
 
 
@@ -138,13 +132,9 @@ def update_host(
 ) -> HostOut:
     update_data = payload.model_dump(exclude_unset=True)
     try:
-        host = _service().update(
-            host_id=host_id, actor_user_id=user.id, **update_data
-        )
+        host = _service().update(host_id=host_id, actor_user_id=user.id, **update_data)
     except HostServiceError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return _to_out(host)
 
 
@@ -162,9 +152,7 @@ def delete_host(
     try:
         _service().delete(host_id=host_id, actor_user_id=user.id)
     except HostServiceError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return {"status": "ok"}
 
 

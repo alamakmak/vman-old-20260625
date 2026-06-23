@@ -32,8 +32,7 @@ def test_alembic_upgrade_creates_expected_tables(tmp_path: Path) -> None:
     db_path = tmp_path / "vman.db"
     result = _run_alembic(db_path, "upgrade", "head")
     assert result.returncode == 0, (
-        "alembic upgrade failed: stdout={result.stdout} "
-        "stderr={result.stderr}"
+        "alembic upgrade failed: stdout={result.stdout} stderr={result.stderr}"
     )
     con = sqlite3.connect(db_path)
     try:

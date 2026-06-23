@@ -38,9 +38,7 @@ CSRF_COOKIE_NAME: Final[str] = "vman_csrf"
 CSRF_HEADER_NAME: Final[str] = "X-CSRF-Token"
 
 # Methods that can change state. CSRF only protects these.
-_UNSAFE_METHODS: Final[frozenset[str]] = frozenset(
-    {"POST", "PUT", "PATCH", "DELETE"}
-)
+_UNSAFE_METHODS: Final[frozenset[str]] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def generate_csrf_token() -> str:
@@ -112,8 +110,9 @@ def origin_allowed(origin: str | None, settings: Settings) -> bool:
     """Return True iff ``origin`` is in the configured allow-list."""
     if not origin:
         return False
-    allowed = {o.strip().lower() for o in settings.allowed_origins_list}
-    return origin.strip().lower() in allowed
+    allowed = {o.strip().lower().rstrip("/") for o in settings.allowed_origins_list}
+    candidate = origin.strip().lower().rstrip("/")
+    return candidate in allowed
 
 
 def cors_headers_for(origin: str | None, settings: Settings) -> dict[str, str]:
@@ -135,9 +134,7 @@ def preflight_headers(origin: str | None, settings: Settings) -> dict[str, str]:
         "Access-Control-Allow-Origin": origin or "",
         "Access-Control-Allow-Credentials": "true",
         "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-        "Access-Control-Allow-Headers": (
-            "Content-Type, X-CSRF-Token, Authorization"
-        ),
+        "Access-Control-Allow-Headers": ("Content-Type, X-CSRF-Token, Authorization"),
         "Access-Control-Max-Age": "600",
         "Vary": "Origin",
     }

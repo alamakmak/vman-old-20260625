@@ -43,6 +43,7 @@ def client(tmp_path, monkeypatch):
     # Stop any previously-running worker and start a fresh one against
     # the test DB.
     from vman.main import reset_background_worker, start_background_worker
+
     reset_background_worker()
     start_background_worker()
     yield TestClient(create_app())
@@ -79,12 +80,8 @@ def _seed_host(db_path) -> models.Host:
                 ssh_port=22,
                 username="root",
                 auth_method="key",
-                created_at=__import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc
-                ),
-                updated_at=__import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc
-                ),
+                created_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                updated_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             )
         )
     eng.dispose()
@@ -189,10 +186,7 @@ def test_job_capture_logs_from_command(client: TestClient, tmp_path) -> None:
             break
         time.sleep(0.05)
     logs = resp.json()
-    assert any(
-        "captured-line" in (line.get("line_redacted") or "")
-        for line in logs
-    )
+    assert any("captured-line" in (line.get("line_redacted") or "") for line in logs)
 
 
 def test_cancel_job(client: TestClient, tmp_path) -> None:
@@ -204,18 +198,14 @@ def test_cancel_job(client: TestClient, tmp_path) -> None:
         headers=_csrf(csrf),
     )
     job_id = create_resp.json()["id"]
-    resp = client.post(
-        f"/api/jobs/{job_id}/cancel", headers=_csrf(csrf)
-    )
+    resp = client.post(f"/api/jobs/{job_id}/cancel", headers=_csrf(csrf))
     assert resp.status_code == 200
     # After cancellation, status MUST be cancelled OR a terminal state.
     final = client.get(f"/api/jobs/{job_id}", headers=_csrf(csrf)).json()
     assert final["status"] in ("cancelled", "success", "failed", "running")
 
 
-def test_cancel_already_terminal_job_is_idempotent(
-    client: TestClient, tmp_path
-) -> None:
+def test_cancel_already_terminal_job_is_idempotent(client: TestClient, tmp_path) -> None:
     csrf = _setup_and_login(client)
     host_id = _seed_host(tmp_path / "vman.db")
     create_resp = client.post(
@@ -231,17 +221,13 @@ def test_cancel_already_terminal_job_is_idempotent(
             break
         time.sleep(0.05)
     # Cancelling a terminal job is a no-op (200 + same status).
-    resp = client.post(
-        f"/api/jobs/{job_id}/cancel", headers=_csrf(csrf)
-    )
+    resp = client.post(f"/api/jobs/{job_id}/cancel", headers=_csrf(csrf))
     assert resp.status_code == 200
 
 
 def test_get_unknown_job_returns_404(client: TestClient) -> None:
     csrf = _setup_and_login(client)
-    resp = client.get(
-        "/api/jobs/does-not-exist", headers=_csrf(csrf)
-    )
+    resp = client.get("/api/jobs/does-not-exist", headers=_csrf(csrf))
     assert resp.status_code == 404
 
 
@@ -260,9 +246,7 @@ def test_retry_creates_new_run(client: TestClient, tmp_path) -> None:
         if resp.json()["status"] in ("success", "failed", "cancelled"):
             break
         time.sleep(0.05)
-    resp = client.post(
-        f"/api/jobs/{job_id}/retry", headers=_csrf(csrf)
-    )
+    resp = client.post(f"/api/jobs/{job_id}/retry", headers=_csrf(csrf))
     assert resp.status_code in (200, 201)
 
 
@@ -289,9 +273,7 @@ def test_approve_then_deny(client: TestClient, tmp_path) -> None:
     assert resp.status_code in (200, 400)
 
 
-def test_response_never_returns_decrypted_credentials(
-    client: TestClient, tmp_path
-) -> None:
+def test_response_never_returns_decrypted_credentials(client: TestClient, tmp_path) -> None:
     csrf = _setup_and_login(client)
     host_id = _seed_host(tmp_path / "vman.db")
     create_resp = client.post(
@@ -314,6 +296,7 @@ def test_job_logs_are_redacted(client: TestClient, tmp_path) -> None:
     """A registered secret that the command echoes back MUST be redacted
     in the persisted log line."""
     from vman.security.redaction import default_redactor
+
     default_redactor().register("verysecret-line-xyz")
     csrf = _setup_and_login(client)
     host_id = _seed_host(tmp_path / "vman.db")

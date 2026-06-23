@@ -122,9 +122,7 @@ def test_get_host_by_id(client: TestClient) -> None:
 
 def test_get_unknown_host_returns_404(client: TestClient) -> None:
     csrf = _setup_and_login(client)
-    resp = client.get(
-        "/api/hosts/does-not-exist", headers=_csrf_headers(csrf)
-    )
+    resp = client.get("/api/hosts/does-not-exist", headers=_csrf_headers(csrf))
     assert resp.status_code == 404
 
 
@@ -168,9 +166,7 @@ def test_delete_host_is_soft(client: TestClient) -> None:
         headers=_csrf_headers(csrf),
     )
     host_id = create_resp.json()["id"]
-    resp = client.delete(
-        "/api/hosts/" + host_id, headers=_csrf_headers(csrf)
-    )
+    resp = client.delete("/api/hosts/" + host_id, headers=_csrf_headers(csrf))
     assert resp.status_code == 200
     resp = client.get("/api/hosts", headers=_csrf_headers(csrf))
     assert all(h["id"] != host_id for h in resp.json())

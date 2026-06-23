@@ -104,9 +104,7 @@ class JobService:
         status: str | None = None,
     ) -> list[models.Job]:
         with self._session_factory() as session:
-            stmt = select(models.Job).order_by(
-                models.Job.created_at.desc()
-            )
+            stmt = select(models.Job).order_by(models.Job.created_at.desc())
             if host_id:
                 stmt = stmt.where(models.Job.host_id == host_id)
             if status:
@@ -117,9 +115,7 @@ class JobService:
                 session.expunge(r)
         return list(rows)
 
-    def list_logs(
-        self, job_id: str, *, limit: int = 1000
-    ) -> list[models.JobLog]:
+    def list_logs(self, job_id: str, *, limit: int = 1000) -> list[models.JobLog]:
         with self._session_factory() as session:
             stmt = (
                 select(models.JobLog)
@@ -132,9 +128,7 @@ class JobService:
                 session.expunge(r)
         return list(rows)
 
-    def list_steps(
-        self, job_id: str
-    ) -> list[models.JobStep]:
+    def list_steps(self, job_id: str) -> list[models.JobStep]:
         with self._session_factory() as session:
             stmt = (
                 select(models.JobStep)
@@ -169,9 +163,7 @@ class JobService:
         if idempotency_key:
             with self._session_factory() as session:
                 existing = session.execute(
-                    select(models.Job).where(
-                        models.Job.idempotency_key == idempotency_key
-                    )
+                    select(models.Job).where(models.Job.idempotency_key == idempotency_key)
                 ).scalar_one_or_none()
                 if existing is not None:
                     session.expunge(existing)
@@ -182,9 +174,7 @@ class JobService:
         if env is None:
             with self._session_factory() as session:
                 host_row = session.execute(
-                    select(models.Host).where(
-                        models.Host.id == host_id
-                    )
+                    select(models.Host).where(models.Host.id == host_id)
                 ).scalar_one_or_none()
                 if host_row is not None:
                     env = host_row.environment
@@ -194,18 +184,12 @@ class JobService:
         # Compute the policy decision. An explicit ``approval_required``
         # from the caller OR a decision-level requirement forces the
         # job into the pending state.
-        decision = decision_for_command(
-            command, environment=env, risk_level=risk_level
-        )
+        decision = decision_for_command(command, environment=env, risk_level=risk_level)
         if decision.blocked:
-            raise JobServiceError(
-                f"command blocked by policy: {decision.reason}"
-            )
+            raise JobServiceError(f"command blocked by policy: {decision.reason}")
         computed_risk = decision.risk_level.value
         approval_status = (
-            "pending"
-            if (approval_required or decision.approval_required)
-            else "not_required"
+            "pending" if (approval_required or decision.approval_required) else "not_required"
         )
         now = _now()
         job = models.Job(
@@ -327,9 +311,7 @@ class JobService:
             if row is None:
                 raise JobNotFoundError(f"job not found: {job_id}")
             if row.approval_status not in {"pending"}:
-                raise JobConflictError(
-                    f"job {job_id} is not pending approval"
-                )
+                raise JobConflictError(f"job {job_id} is not pending approval")
             now = _now()
             row.approval_status = "approved"
             row.approved_by_user_id = actor_user_id
@@ -367,9 +349,7 @@ class JobService:
             if row is None:
                 raise JobNotFoundError(f"job not found: {job_id}")
             if row.approval_status not in {"pending"}:
-                raise JobConflictError(
-                    f"job {job_id} is not pending approval"
-                )
+                raise JobConflictError(f"job {job_id} is not pending approval")
             now = _now()
             row.approval_status = "denied"
             row.status = "denied"
@@ -405,9 +385,7 @@ class JobService:
             stmt = (
                 select(models.Job)
                 .where(models.Job.status == "queued")
-                .where(
-                    models.Job.approval_status.in_(["not_required", "approved"])
-                )
+                .where(models.Job.approval_status.in_(["not_required", "approved"]))
                 .order_by(models.Job.created_at.asc())
                 .limit(1)
             )
@@ -496,9 +474,7 @@ class JobService:
                 "stream": entry.stream,
                 "line_redacted": entry.line_redacted,
                 "line_hash": entry.line_hash,
-                "timestamp": entry.timestamp.isoformat()
-                if entry.timestamp
-                else "",
+                "timestamp": entry.timestamp.isoformat() if entry.timestamp else "",
             },
         )
         return entry

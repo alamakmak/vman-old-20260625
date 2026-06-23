@@ -60,9 +60,7 @@ def test_subscribe_receives_history_and_new_events() -> None:
         loop.run_until_complete(asyncio.sleep(0.05))
 
         def publish() -> None:
-            broker.publish(
-                "log", "job-y", {"line_redacted": "second"}
-            )
+            broker.publish("log", "job-y", {"line_redacted": "second"})
 
         t = threading.Thread(target=publish)
         t.start()
@@ -113,9 +111,7 @@ def test_event_sse_format_escapes_newlines() -> None:
     """The wire format MUST keep newlines out of the data field."""
 
     broker = JobEventBroker()
-    ev = broker.publish(
-        "log", "job-w", {"line_redacted": "line1\nline2"}
-    )
+    ev = broker.publish("log", "job-w", {"line_redacted": "line1\nline2"})
     sse = ev.to_sse()
     # Newlines inside data are escaped to literal \n; the only
     # actual newlines in the frame are the SSE field separators.

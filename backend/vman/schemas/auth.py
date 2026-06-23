@@ -19,15 +19,9 @@ class SetupRequest(BaseModel):
         if not cleaned:
             raise ValueError("username must not be blank")
         # Allow letters, digits, dash, underscore, dot -- common safe chars.
-        allowed = set(
-            "abcdefghijklmnopqrstuvwxyz"
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-            "0123456789-_."
-        )
+        allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
         if not all(c in allowed for c in cleaned):
-            raise ValueError(
-                "username may only contain letters, digits, '-', '_', '.'"
-            )
+            raise ValueError("username may only contain letters, digits, '-', '_', '.'")
         return cleaned
 
 

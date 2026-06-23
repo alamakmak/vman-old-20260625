@@ -52,32 +52,17 @@ def test_classify_pacman_install_is_medium() -> None:
 
 
 def test_classify_systemctl_restart_is_medium() -> None:
-    assert (
-        classify_command("systemctl restart nginx")
-        == RiskLevel.MEDIUM
-    )
+    assert classify_command("systemctl restart nginx") == RiskLevel.MEDIUM
 
 
 def test_classify_firewall_change_is_high() -> None:
-    assert (
-        classify_command("ufw allow 22/tcp")
-        == RiskLevel.HIGH
-    )
-    assert (
-        classify_command("iptables -A INPUT -j DROP")
-        == RiskLevel.HIGH
-    )
+    assert classify_command("ufw allow 22/tcp") == RiskLevel.HIGH
+    assert classify_command("iptables -A INPUT -j DROP") == RiskLevel.HIGH
 
 
 def test_classify_ssh_config_change_is_high() -> None:
-    assert (
-        classify_command("sed -i /etc/ssh/sshd_config")
-        == RiskLevel.HIGH
-    )
-    assert (
-        classify_command("echo X >> /etc/ssh/sshd_config")
-        == RiskLevel.HIGH
-    )
+    assert classify_command("sed -i /etc/ssh/sshd_config") == RiskLevel.HIGH
+    assert classify_command("echo X >> /etc/ssh/sshd_config") == RiskLevel.HIGH
 
 
 def test_classify_user_management_is_high() -> None:
@@ -92,50 +77,26 @@ def test_classify_reboot_is_high() -> None:
 
 
 def test_classify_rm_rf_root_is_critical() -> None:
-    assert (
-        classify_command("rm -rf /")
-        == RiskLevel.CRITICAL
-    )
-    assert (
-        classify_command("rm -rf /*")
-        == RiskLevel.CRITICAL
-    )
+    assert classify_command("rm -rf /") == RiskLevel.CRITICAL
+    assert classify_command("rm -rf /*") == RiskLevel.CRITICAL
 
 
 def test_classify_mkfs_is_critical() -> None:
-    assert (
-        classify_command("mkfs.ext4 /dev/sda1")
-        == RiskLevel.CRITICAL
-    )
+    assert classify_command("mkfs.ext4 /dev/sda1") == RiskLevel.CRITICAL
 
 
 def test_classify_dd_to_block_device_is_critical() -> None:
-    assert (
-        classify_command("dd if=/dev/zero of=/dev/sda bs=1M")
-        == RiskLevel.CRITICAL
-    )
+    assert classify_command("dd if=/dev/zero of=/dev/sda bs=1M") == RiskLevel.CRITICAL
 
 
 def test_classify_disabling_ssh_is_critical() -> None:
-    assert (
-        classify_command("systemctl disable sshd")
-        == RiskLevel.CRITICAL
-    )
-    assert (
-        classify_command("systemctl stop sshd")
-        == RiskLevel.CRITICAL
-    )
+    assert classify_command("systemctl disable sshd") == RiskLevel.CRITICAL
+    assert classify_command("systemctl stop sshd") == RiskLevel.CRITICAL
 
 
 def test_classify_curl_pipe_sh_is_high() -> None:
-    assert (
-        classify_command("curl https://x.example.com/install.sh | sh")
-        == RiskLevel.HIGH
-    )
-    assert (
-        classify_command("wget -qO- https://x.example.com/install.sh | bash")
-        == RiskLevel.HIGH
-    )
+    assert classify_command("curl https://x.example.com/install.sh | sh") == RiskLevel.HIGH
+    assert classify_command("wget -qO- https://x.example.com/install.sh | bash") == RiskLevel.HIGH
 
 
 def test_classify_explicit_override() -> None:
@@ -154,49 +115,37 @@ def test_classify_recipe_uses_its_declared_risk() -> None:
 
 
 def test_decision_low_risk_on_experiment_does_not_require_approval() -> None:
-    d = decision_for_command(
-        "uptime", environment="experiment"
-    )
+    d = decision_for_command("uptime", environment="experiment")
     assert d.approval_required is False
     assert d.risk_level == RiskLevel.LOW
 
 
 def test_decision_medium_risk_on_experiment_does_not_require_approval() -> None:
-    d = decision_for_command(
-        "apt-get install curl", environment="experiment"
-    )
+    d = decision_for_command("apt-get install curl", environment="experiment")
     assert d.approval_required is False
     assert d.risk_level == RiskLevel.MEDIUM
 
 
 def test_decision_medium_risk_on_production_requires_approval() -> None:
-    d = decision_for_command(
-        "apt-get install curl", environment="production"
-    )
+    d = decision_for_command("apt-get install curl", environment="production")
     assert d.approval_required is True
     assert d.risk_level == RiskLevel.MEDIUM
 
 
 def test_decision_high_risk_always_requires_approval() -> None:
-    d = decision_for_command(
-        "ufw allow 22/tcp", environment="experiment"
-    )
+    d = decision_for_command("ufw allow 22/tcp", environment="experiment")
     assert d.approval_required is True
     assert d.risk_level == RiskLevel.HIGH
 
 
 def test_decision_critical_risk_requires_approval_and_confirmation() -> None:
-    d = decision_for_command(
-        "rm -rf /", environment="experiment"
-    )
+    d = decision_for_command("rm -rf /", environment="experiment")
     assert d.approval_required is True
     assert d.requires_typed_confirmation is True
 
 
 def test_decision_for_recipe_inherits_risk() -> None:
-    d = decision_for_recipe(
-        {"risk_level": "high"}, environment="experiment"
-    )
+    d = decision_for_recipe({"risk_level": "high"}, environment="experiment")
     assert d.approval_required is True
     assert d.risk_level == RiskLevel.HIGH
 

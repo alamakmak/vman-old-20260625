@@ -21,9 +21,7 @@ def upgrade() -> None:
         "hosts",
         sa.Column("id", sa.String(length=64), primary_key=True),
         sa.Column("name", sa.String(length=64), nullable=False, unique=True),
-        sa.Column(
-            "hostname_or_ip", sa.String(length=255), nullable=False
-        ),
+        sa.Column("hostname_or_ip", sa.String(length=255), nullable=False),
         sa.Column(
             "ssh_port",
             sa.Integer(),
@@ -39,18 +37,12 @@ def upgrade() -> None:
             nullable=False,
             server_default="root",
         ),
-        sa.Column(
-            "host_key_fingerprint", sa.String(length=128), nullable=True
-        ),
-        sa.Column(
-            "host_key_algorithm", sa.String(length=16), nullable=True
-        ),
+        sa.Column("host_key_fingerprint", sa.String(length=128), nullable=True),
+        sa.Column("host_key_algorithm", sa.String(length=16), nullable=True),
         sa.Column("os_family", sa.String(length=32), nullable=True),
         sa.Column("os_name", sa.String(length=64), nullable=True),
         sa.Column("os_version", sa.String(length=64), nullable=True),
-        sa.Column(
-            "package_manager", sa.String(length=32), nullable=True
-        ),
+        sa.Column("package_manager", sa.String(length=32), nullable=True),
         sa.Column("arch", sa.String(length=16), nullable=True),
         sa.Column("cpu_cores", sa.Integer(), nullable=True),
         sa.Column("ram_mb", sa.Integer(), nullable=True),

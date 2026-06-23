@@ -66,9 +66,7 @@ class EncryptionKey(Base):
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
-    rotated_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    rotated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     credentials: Mapped[list[Credential]] = relationship(back_populates="encryption_key")
 
@@ -120,15 +118,9 @@ class Credential(Base):
     # public half), the credential owner for display, etc.
     fingerprint: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    last_used_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    rotated_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    disabled_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rotated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    disabled_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -173,6 +165,8 @@ class AuditEvent(Base):
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)
     metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    previous_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    event_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, index=True
     )
@@ -184,10 +178,8 @@ class AuditEvent(Base):
         ),
         Index("ix_audit_events_action", "action"),
         Index("ix_audit_events_resource", "resource_type", "resource_id"),
+        Index("ix_audit_events_event_hash", "event_hash"),
     )
-
-
-
 
 
 # --------------------------------------------------------------------------- #
@@ -214,9 +206,7 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(512), nullable=True)
     # TOTP secret is stored encrypted via the vault in M1/T7; for now the
     # column is reserved and the value defaults to NULL.
-    totp_secret_encrypted: Mapped[str | None] = mapped_column(
-        String(1024), nullable=True
-    )
+    totp_secret_encrypted: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(
         # SQLite stores bool as INTEGER; SQLAlchemy handles the conversion.
         nullable=False,
@@ -224,9 +214,7 @@ class User(Base):
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False, default="owner")
     # disabled_at non-null => account is locked (audit must capture the reason).
-    disabled_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    disabled_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Last successful login (UTC). Used by the audit dashboard.
     last_login_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -264,25 +252,15 @@ class UserSession(Base):
     __tablename__ = "sessions"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("users.id"), nullable=False
-    )
-    session_token_hash: Mapped[str] = mapped_column(
-        String(128), nullable=False, unique=True
-    )
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), nullable=False)
+    session_token_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     # Hash of the double-submit CSRF cookie. Stored so we can rotate
     # / revoke the CSRF token independently of the session token.
-    csrf_token_hash: Mapped[str | None] = mapped_column(
-        String(128), nullable=True
-    )
+    csrf_token_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    expires_at: Mapped[dt.datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
-    revoked_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -301,14 +279,10 @@ class RecoveryCode(Base):
     __tablename__ = "recovery_codes"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("users.id"), nullable=False
-    )
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), nullable=False)
     # SHA-256 hash of the recovery code (plaintext is shown ONCE at creation).
     code_hash: Mapped[str] = mapped_column(String(128), nullable=False)
-    used_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -318,23 +292,14 @@ class RecoveryCode(Base):
     __table_args__ = (Index("ix_recovery_codes_user_id", "user_id"),)
 
 
-
-
-
 # --------------------------------------------------------------------------- #
 # Hosts
 # --------------------------------------------------------------------------- #
 
 
-HOST_AUTH_METHODS: frozenset[str] = frozenset(
-    {"password", "key", "key_with_passphrase"}
-)
-HOST_SUDO_MODES: frozenset[str] = frozenset(
-    {"root", "passwordless_sudo", "sudo_password"}
-)
-HOST_ENVIRONMENTS: frozenset[str] = frozenset(
-    {"experiment", "staging", "production"}
-)
+HOST_AUTH_METHODS: frozenset[str] = frozenset({"password", "key", "key_with_passphrase"})
+HOST_SUDO_MODES: frozenset[str] = frozenset({"root", "passwordless_sudo", "sudo_password"})
+HOST_ENVIRONMENTS: frozenset[str] = frozenset({"experiment", "staging", "production"})
 
 
 class Host(Base):
@@ -355,44 +320,26 @@ class Host(Base):
     auth_method: Mapped[str] = mapped_column(String(32), nullable=False)
     # Optional FK to a vault credential. Not enforced as a hard FK in
     # SQLite to allow hosts to exist before their creds are added.
-    credential_id: Mapped[str | None] = mapped_column(
-        String(64), nullable=True
-    )
-    sudo_mode: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="root"
-    )
-    host_key_fingerprint: Mapped[str | None] = mapped_column(
-        String(128), nullable=True
-    )
-    host_key_algorithm: Mapped[str | None] = mapped_column(
-        String(16), nullable=True
-    )
+    credential_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sudo_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="root")
+    host_key_fingerprint: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    host_key_algorithm: Mapped[str | None] = mapped_column(String(16), nullable=True)
     os_family: Mapped[str | None] = mapped_column(String(32), nullable=True)
     os_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    os_version: Mapped[str | None] = mapped_column(
-        String(64), nullable=True
-    )
-    package_manager: Mapped[str | None] = mapped_column(
-        String(32), nullable=True
-    )
+    os_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    package_manager: Mapped[str | None] = mapped_column(String(32), nullable=True)
     arch: Mapped[str | None] = mapped_column(String(16), nullable=True)
     cpu_cores: Mapped[int | None] = mapped_column(Integer, nullable=True)
     ram_mb: Mapped[int | None] = mapped_column(Integer, nullable=True)
     disk_total_mb: Mapped[int | None] = mapped_column(Integer, nullable=True)
     provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
     region: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    environment: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="experiment"
-    )
+    environment: Mapped[str] = mapped_column(String(16), nullable=False, default="experiment")
     risk_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
     tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     notes: Mapped[str] = mapped_column(String(2048), nullable=False, default="")
-    last_seen_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    disabled_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    last_seen_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    disabled_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -418,9 +365,6 @@ class Host(Base):
     )
 
 
-
-
-
 # --------------------------------------------------------------------------- #
 # Jobs
 # --------------------------------------------------------------------------- #
@@ -429,9 +373,7 @@ class Host(Base):
 JOB_STATUSES: frozenset[str] = frozenset(
     {"queued", "running", "success", "failed", "cancelled", "denied"}
 )
-JOB_APPROVAL_STATUSES: frozenset[str] = frozenset(
-    {"not_required", "pending", "approved", "denied"}
-)
+JOB_APPROVAL_STATUSES: frozenset[str] = frozenset({"not_required", "pending", "approved", "denied"})
 JOB_LOG_STREAMS: frozenset[str] = frozenset({"stdout", "stderr", "system"})
 
 
@@ -441,52 +383,24 @@ class Job(Base):
     __tablename__ = "jobs"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    host_id: Mapped[str | None] = mapped_column(
-        String(64), nullable=True
-    )
-    recipe_name: Mapped[str | None] = mapped_column(
-        String(128), nullable=True
-    )
-    command_summary: Mapped[str] = mapped_column(
-        String(2048), nullable=False
-    )
-    requested_by_user_id: Mapped[str | None] = mapped_column(
-        String(64), nullable=True
-    )
-    status: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="queued"
-    )
-    risk_level: Mapped[str | None] = mapped_column(
-        String(16), nullable=True
-    )
-    approval_status: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="not_required"
-    )
+    host_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recipe_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    command_summary: Mapped[str] = mapped_column(String(2048), nullable=False)
+    requested_by_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    risk_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    approval_status: Mapped[str] = mapped_column(String(16), nullable=False, default="not_required")
     approval_requested_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    approved_by_user_id: Mapped[str | None] = mapped_column(
-        String(64), nullable=True
-    )
-    approved_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    started_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    finished_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    timeout_seconds: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=300
-    )
+    approved_by_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
     exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    error_summary_redacted: Mapped[str | None] = mapped_column(
-        String(2048), nullable=True
-    )
-    idempotency_key: Mapped[str | None] = mapped_column(
-        String(128), nullable=True
-    )
+    error_summary_redacted: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -494,9 +408,7 @@ class Job(Base):
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
 
-    steps: Mapped[list[JobStep]] = relationship(
-        back_populates="job", cascade="all, delete-orphan"
-    )
+    steps: Mapped[list[JobStep]] = relationship(back_populates="job", cascade="all, delete-orphan")
     logs: Mapped[list[JobLog]] = relationship(
         back_populates="job",
         cascade="all, delete-orphan",
@@ -505,13 +417,11 @@ class Job(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('queued', 'running', 'success', 'failed', "
-            "'cancelled', 'denied')",
+            "status IN ('queued', 'running', 'success', 'failed', 'cancelled', 'denied')",
             name="ck_jobs_status",
         ),
         CheckConstraint(
-            "approval_status IN ('not_required', 'pending', "
-            "'approved', 'denied')",
+            "approval_status IN ('not_required', 'pending', 'approved', 'denied')",
             name="ck_jobs_approval_status",
         ),
         Index("ix_jobs_status", "status"),
@@ -526,32 +436,21 @@ class JobStep(Base):
     __tablename__ = "job_steps"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    job_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("jobs.id"), nullable=False
-    )
+    job_id: Mapped[str] = mapped_column(String(64), ForeignKey("jobs.id"), nullable=False)
     step_index: Mapped[int] = mapped_column(Integer, nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
-    status: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="queued"
-    )
-    started_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    finished_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    error_summary_redacted: Mapped[str | None] = mapped_column(
-        String(2048), nullable=True
-    )
+    error_summary_redacted: Mapped[str | None] = mapped_column(String(2048), nullable=True)
 
     job: Mapped[Job] = relationship(back_populates="steps")
 
     __table_args__ = (
         UniqueConstraint("job_id", "step_index", name="uq_job_steps_index"),
         CheckConstraint(
-            "status IN ('queued', 'running', 'success', 'failed', "
-            "'cancelled', 'skipped')",
+            "status IN ('queued', 'running', 'success', 'failed', 'cancelled', 'skipped')",
             name="ck_job_steps_status",
         ),
     )
@@ -567,19 +466,13 @@ class JobLog(Base):
     __tablename__ = "job_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    job_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("jobs.id"), nullable=False
-    )
+    job_id: Mapped[str] = mapped_column(String(64), ForeignKey("jobs.id"), nullable=False)
     step_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("job_steps.id"), nullable=True
     )
     stream: Mapped[str] = mapped_column(String(16), nullable=False)
-    line_redacted: Mapped[str] = mapped_column(
-        String(4096), nullable=False
-    )
-    line_hash: Mapped[str | None] = mapped_column(
-        String(128), nullable=True
-    )
+    line_redacted: Mapped[str] = mapped_column(String(4096), nullable=False)
+    line_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
     timestamp: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -616,6 +509,3 @@ __all__ = [
     "User",
     "UserSession",
 ]
-
-
-

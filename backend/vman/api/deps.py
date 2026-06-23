@@ -44,9 +44,12 @@ def _client_ip(request: Request) -> str:
     raw socket address. Operators behind a reverse proxy must configure
     the proxy to set ``X-Forwarded-For`` accurately.
     """
+    settings = get_settings()
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",", 1)[0].strip()
+    if forwarded and settings.trusted_proxy_hops > 0:
+        parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if parts:
+            return parts[0]
     if request.client is None:
         return "unknown"
     return request.client.host
@@ -77,9 +80,7 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="session invalid or expired",
         )
-    user = db.execute(
-        select(models.User).where(models.User.id == row.user_id)
-    ).scalar_one_or_none()
+    user = db.execute(select(models.User).where(models.User.id == row.user_id)).scalar_one_or_none()
     if user is None or user.disabled_at is not None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

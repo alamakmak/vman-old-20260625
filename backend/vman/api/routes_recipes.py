@@ -111,9 +111,7 @@ def run_recipe(
             timeout_seconds=payload.timeout_seconds,
         )
     except RecipeSchemaError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     # Read back the job for the response.
     from sqlalchemy import select
 
@@ -121,9 +119,7 @@ def run_recipe(
     from vman.db.session import get_sessionmaker as _sm
 
     with _sm()() as s:
-        job = s.execute(
-            select(models.Job).where(models.Job.id == job_id)
-        ).scalar_one()
+        job = s.execute(select(models.Job).where(models.Job.id == job_id)).scalar_one()
         return RecipeRunResponse(
             job_id=job.id,
             status=job.status,
@@ -154,9 +150,7 @@ def get_recipe(name: str, _user: CurrentUser) -> dict:
     try:
         return get_builtin_recipe_summary(name)
     except RecipeNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 __all__ = ["router"]

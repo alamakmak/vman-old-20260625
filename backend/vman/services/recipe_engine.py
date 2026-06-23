@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml  # type: ignore[import-untyped]
+import yaml
 
 from vman.db import models
 from vman.security.audit import AuditService
@@ -45,9 +45,7 @@ SUPPORTED_SCHEMA_VERSION = 1
 # in the bootstrap and already hosts the healthcheck recipe. Tests
 # can override this path via the ``VMAN_BUILTIN_RECIPES_DIR`` env var
 # (see ``builtin_recipes_dir`` below).
-_DEFAULT_BUILTIN_DIR = (
-    Path(__file__).resolve().parent.parent / "recipes" / "builtin"
-)
+_DEFAULT_BUILTIN_DIR = Path(__file__).resolve().parent.parent / "recipes" / "builtin"
 
 
 def builtin_recipes_dir() -> Path:
@@ -93,9 +91,7 @@ def validate_recipe(data):
     recipe = dict(data)
     missing = _REQUIRED_TOP_KEYS - set(recipe.keys())
     if missing:
-        raise RecipeSchemaError(
-            f"recipe missing required keys: {sorted(missing)}"
-        )
+        raise RecipeSchemaError(f"recipe missing required keys: {sorted(missing)}")
     if recipe["schema_version"] != SUPPORTED_SCHEMA_VERSION:
         raise RecipeSchemaError(
             f"unsupported schema_version={recipe['schema_version']!r}; "
@@ -108,8 +104,7 @@ def validate_recipe(data):
     risk = recipe.get("risk_level", "low")
     if risk not in _VALID_RISK_LEVELS:
         raise RecipeSchemaError(
-            f"recipe.risk_level={risk!r} is not one of "
-            f"{sorted(_VALID_RISK_LEVELS)}"
+            f"recipe.risk_level={risk!r} is not one of {sorted(_VALID_RISK_LEVELS)}"
         )
     recipe["risk_level"] = risk
     recipe["preflight"] = _validate_phase(recipe.get("preflight", []), "preflight")
@@ -152,18 +147,16 @@ def render_text(
     var_type=None,
 ):
     """Render `{{ name }}` tokens in `text` using `values`."""
+
     def _replace(match):
         name = match.group(1)
         if name not in values:
-            raise RecipeSchemaError(
-                f"recipe references undefined variable: {name!r}"
-            )
+            raise RecipeSchemaError(f"recipe references undefined variable: {name!r}")
         v = values[name]
         if var_type == "int" and (not isinstance(v, int) or isinstance(v, bool)):
-            raise RecipeSchemaError(
-                f"variable {name!r} should be int, got {type(v).__name__}"
-            )
+            raise RecipeSchemaError(f"variable {name!r} should be int, got {type(v).__name__}")
         return str(v)
+
     return _VAR_TOKEN_RE.sub(_replace, text)
 
 
@@ -177,9 +170,7 @@ class StepOutcome:
 
 
 class RecipeEngine:
-    def __init__(
-        self, *, session_factory, ssh_runner_factory=None
-    ):
+    def __init__(self, *, session_factory, ssh_runner_factory=None):
         self._session_factory = session_factory
         self._service = JobService(session_factory=session_factory)
         self._audit = AuditService(
@@ -193,8 +184,13 @@ class RecipeEngine:
         return decision_for_recipe(recipe, environment=environment)
 
     def run_recipe(
-        self, *, recipe, host_id, actor_user_id=None,
-        vars_values=None, timeout_seconds=600,
+        self,
+        *,
+        recipe,
+        host_id,
+        actor_user_id=None,
+        vars_values=None,
+        timeout_seconds=600,
     ):
         """Run the recipe synchronously. Returns the created job id."""
         effective_vars = {}
@@ -205,6 +201,7 @@ class RecipeEngine:
             effective_vars.update(vars_values)
 
         from sqlalchemy import select
+
         with self._session_factory() as session:
             host = session.execute(
                 select(models.Host).where(models.Host.id == host_id)
@@ -217,9 +214,7 @@ class RecipeEngine:
 
         runner = self._build_runner(host_snapshot)
 
-        approval_required = self.policy_decision(
-            recipe, environment=host_env
-        ).approval_required
+        approval_required = self.policy_decision(recipe, environment=host_env).approval_required
         job_id = self._create_recipe_job(
             host_id=host_id,
             recipe=recipe,
@@ -292,12 +287,11 @@ class RecipeEngine:
             return self._ssh_runner_factory(host)
         from vman.security.host_keys import parse_fingerprint
         from vman.services.ssh_runner import SshRunner, SubprocessTransport
+
         expected_fp = None
         if host.host_key_fingerprint and host.host_key_algorithm:
             try:
-                expected_fp = parse_fingerprint(
-                    host.host_key_algorithm, host.host_key_fingerprint
-                )
+                expected_fp = parse_fingerprint(host.host_key_algorithm, host.host_key_fingerprint)
             except ValueError:
                 expected_fp = None
         return SshRunner(
@@ -319,8 +313,8 @@ class RecipeEngine:
         approval_required,
         timeout_seconds,
     ):
-        N = chr(0x6e) + chr(0x61) + chr(0x6d) + chr(0x65)
-        V = chr(0x76) + chr(0x65) + chr(0x72) + chr(0x73) + chr(0x69) + chr(0x6f) + chr(0x6e)
+        N = chr(0x6E) + chr(0x61) + chr(0x6D) + chr(0x65)
+        V = chr(0x76) + chr(0x65) + chr(0x72) + chr(0x73) + chr(0x69) + chr(0x6F) + chr(0x6E)
         summary = f"recipe: {recipe[N]}@{recipe.get(V, '0.0.0')}"
         job = self._service.create_command(
             host_id=host_id,
@@ -331,10 +325,9 @@ class RecipeEngine:
             approval_required=approval_required,
         )
         from sqlalchemy import select
+
         with self._session_factory() as session:
-            row = session.execute(
-                select(models.Job).where(models.Job.id == job.id)
-            ).scalar_one()
+            row = session.execute(select(models.Job).where(models.Job.id == job.id)).scalar_one()
             row.status = "running"
             row.started_at = dt.datetime.now(dt.timezone.utc)
             row.recipe_name = recipe["name"]
@@ -354,7 +347,7 @@ class RecipeEngine:
         return job.id
 
     def _run_one_step(self, *, job_id, phase, index, item, vars_values, runner, timeout):
-        N = chr(0x6e) + chr(0x61) + chr(0x6d) + chr(0x65)
+        N = chr(0x6E) + chr(0x61) + chr(0x6D) + chr(0x65)
         rendered = render_text(item["run"], vars_values)
         self._service.append_log(
             job_id=job_id,
@@ -379,12 +372,17 @@ class RecipeEngine:
                 line=f"step {item[N]!r} raised {type(exc).__name__}",
             )
             self._finalise_step(
-                step_id=step_id, status="failed", exit_code=1,
+                step_id=step_id,
+                status="failed",
+                exit_code=1,
                 error_summary=str(exc),
             )
             return StepOutcome(
-                index=index, name=item["name"],
-                status="failed", exit_code=1, duration_s=0.0,
+                index=index,
+                name=item["name"],
+                status="failed",
+                exit_code=1,
+                duration_s=0.0,
             )
         for line in (result.stdout or "").splitlines():
             self._service.append_log(job_id=job_id, stream="stdout", line=line)
@@ -393,20 +391,29 @@ class RecipeEngine:
         duration = (dt.datetime.now(dt.timezone.utc) - started).total_seconds()
         if result.exit_code == 0:
             self._finalise_step(
-                step_id=step_id, status="success", exit_code=0,
+                step_id=step_id,
+                status="success",
+                exit_code=0,
                 error_summary=None,
             )
             return StepOutcome(
-                index=index, name=item["name"],
-                status="success", exit_code=0, duration_s=duration,
+                index=index,
+                name=item["name"],
+                status="success",
+                exit_code=0,
+                duration_s=duration,
             )
         self._finalise_step(
-            step_id=step_id, status="failed", exit_code=result.exit_code,
+            step_id=step_id,
+            status="failed",
+            exit_code=result.exit_code,
             error_summary=f"exit {result.exit_code} on {item[N]!r}",
         )
         return StepOutcome(
-            index=index, name=item["name"],
-            status="failed", exit_code=result.exit_code,
+            index=index,
+            name=item["name"],
+            status="failed",
+            exit_code=result.exit_code,
             duration_s=duration,
         )
 
@@ -428,6 +435,7 @@ class RecipeEngine:
 
     def _finalise_step(self, *, step_id, status, exit_code, error_summary):
         from sqlalchemy import select
+
         with self._session_factory() as session:
             step = session.execute(
                 select(models.JobStep).where(models.JobStep.id == step_id)

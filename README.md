@@ -10,13 +10,13 @@ Key properties:
 - Static Vite React frontend served by the API (no Node process required in production)
 - SQLite + local queue by default; no Docker, no Redis, no local LLM required
 - Built for small central VPS (1 vCPU / ~2 GB RAM / ~2 GB swap)
-- `vmanctl` CLI and MCP server for Alice/Hermes integration
+- `vmanctl` CLI and constrained MCP server integration
 
 See `docs/architecture.md` for the full design and `.hermes/plans/2026-06-22_140720-vman-secure-vps-manager.md` for the implementation plan.
 
 ## Status
 
-Milestone 0 (bootstrap). See the plan file for the full milestone/task list.
+v0.1.0 MVP release candidate. The backend, dashboard shell, CLI, MCP server, built-in recipes, security CI, deployment docs, backup/export path, and final hardening checks are in place. Review `docs/security.md`, `docs/deployment.md`, and `docs/release-checklist.md` before adding real credentials.
 
 ## Quick start (development)
 
@@ -26,9 +26,17 @@ uv venv --python 3.12 .venv  # or: python3 -m venv .venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
 pytest -q
+ruff check backend tests scripts
+python -m mypy backend/vman
 uvicorn vman.main:app --reload --port 8765
 curl http://127.0.0.1:8765/api/health
 ```
+
+## Release docs
+
+- `docs/security.md` — browser/API hardening, audit chain, credential safety, release gate.
+- `docs/deployment.md` — production environment checklist and systemd smoke test.
+- `docs/release-checklist.md` — v0.1.0 release/tag checklist.
 
 ## License
 

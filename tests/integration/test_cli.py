@@ -297,9 +297,7 @@ def test_host_add_creates_new_host(api_client, runner) -> None:
     assert payload["environment"] == "staging"
 
 
-def test_host_check_runs_healthcheck_recipe_and_returns_terminal_status(
-    api_client, runner
-) -> None:
+def test_host_check_runs_healthcheck_recipe_and_returns_terminal_status(api_client, runner) -> None:
     _login(api_client, runner)
     host_id = _seed_host(api_client["db_path"])
     # The bundled healthcheck recipe hits the SSH runner with localhost,
@@ -415,9 +413,7 @@ def test_recipe_run_starts_job_and_passes_vars(api_client, runner) -> None:
     payload = json.loads(result.stdout)
     assert payload["job_id"]
     # Wait for terminal so the worker doesn't leak across tests.
-    terminal = _wait_for_terminal(
-        api_client["test_client"], payload["job_id"], timeout_s=15
-    )
+    terminal = _wait_for_terminal(api_client["test_client"], payload["job_id"], timeout_s=15)
     assert terminal in {"success", "failed", "cancelled", "denied"}
 
 
@@ -575,9 +571,7 @@ def test_redaction_strips_secrets_in_human_output(api_client, runner) -> None:
     _login(api_client, runner)
     # Insert a host with a leaky note. We bypass the service to do this
     # directly so we don't depend on a redaction layer at the API.
-    eng = create_engine(
-        f"sqlite:///{api_client['db_path']}", future=True
-    )
+    eng = create_engine(f"sqlite:///{api_client['db_path']}", future=True)
     host_id = uuid.uuid4().hex
     now = dt.datetime.now(dt.timezone.utc)
     with eng.begin() as conn:
@@ -637,10 +631,7 @@ def test_parse_kv_pairs_coerces_int_and_bool() -> None:
 def test_parse_set_cookie_handles_multiple_cookies() -> None:
     from vman.cli.main import _parse_set_cookie
 
-    header = (
-        "vman_session=abc123; HttpOnly; Path=/, "
-        "vman_csrf=def456; SameSite=Lax"
-    )
+    header = "vman_session=abc123; HttpOnly; Path=/, vman_csrf=def456; SameSite=Lax"
     assert _parse_set_cookie(header, "vman_session") == "abc123"
     assert _parse_set_cookie(header, "vman_csrf") == "def456"
     assert _parse_set_cookie("", "vman_session") is None

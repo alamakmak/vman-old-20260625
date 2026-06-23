@@ -49,9 +49,7 @@ class HostCreate(BaseModel):
     @classmethod
     def _validate_name(cls, v: str) -> str:
         if not _NAME_RE.match(v):
-            raise ValueError(
-                "name must start with alnum, then [a-zA-Z0-9_.-], max 64 chars"
-            )
+            raise ValueError("name must start with alnum, then [a-zA-Z0-9_.-], max 64 chars")
         return v
 
     @field_validator("hostname_or_ip")
@@ -63,27 +61,21 @@ class HostCreate(BaseModel):
     @classmethod
     def _validate_auth_method(cls, v: str) -> str:
         if v not in {"password", "key", "key_with_passphrase"}:
-            raise ValueError(
-                "auth_method must be 'password', 'key', or 'key_with_passphrase'"
-            )
+            raise ValueError("auth_method must be 'password', 'key', or 'key_with_passphrase'")
         return v
 
     @field_validator("sudo_mode")
     @classmethod
     def _validate_sudo_mode(cls, v: str) -> str:
         if v not in {"root", "passwordless_sudo", "sudo_password"}:
-            raise ValueError(
-                "sudo_mode must be 'root', 'passwordless_sudo', or 'sudo_password'"
-            )
+            raise ValueError("sudo_mode must be 'root', 'passwordless_sudo', or 'sudo_password'")
         return v
 
     @field_validator("environment")
     @classmethod
     def _validate_environment(cls, v: str) -> str:
         if v not in {"experiment", "staging", "production"}:
-            raise ValueError(
-                "environment must be 'experiment', 'staging', or 'production'"
-            )
+            raise ValueError("environment must be 'experiment', 'staging', or 'production'")
         return v
 
 
@@ -126,9 +118,7 @@ class HostUpdate(BaseModel):
         if v is None:
             return v
         if v not in {"password", "key", "key_with_passphrase"}:
-            raise ValueError(
-                "auth_method must be 'password', 'key', or 'key_with_passphrase'"
-            )
+            raise ValueError("auth_method must be 'password', 'key', or 'key_with_passphrase'")
         return v
 
     @field_validator("sudo_mode")
@@ -137,9 +127,7 @@ class HostUpdate(BaseModel):
         if v is None:
             return v
         if v not in {"root", "passwordless_sudo", "sudo_password"}:
-            raise ValueError(
-                "sudo_mode must be 'root', 'passwordless_sudo', or 'sudo_password'"
-            )
+            raise ValueError("sudo_mode must be 'root', 'passwordless_sudo', or 'sudo_password'")
         return v
 
     @field_validator("environment")
@@ -148,9 +136,7 @@ class HostUpdate(BaseModel):
         if v is None:
             return v
         if v not in {"experiment", "staging", "production"}:
-            raise ValueError(
-                "environment must be 'experiment', 'staging', or 'production'"
-            )
+            raise ValueError("environment must be 'experiment', 'staging', or 'production'")
         return v
 
 

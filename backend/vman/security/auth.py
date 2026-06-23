@@ -37,6 +37,7 @@ DEFAULT_SESSION_TTL: Final[dt.timedelta] = dt.timedelta(hours=12)
 # Rate limit: max failed login attempts per IP per window.
 LOGIN_RATE_LIMIT_MAX_FAILS: Final[int] = 5
 LOGIN_RATE_LIMIT_WINDOW: Final[dt.timedelta] = dt.timedelta(minutes=5)
+LOGIN_RATE_LIMIT_USERNAME_MAX_FAILS: Final[int] = 10
 
 
 # --------------------------------------------------------------------------- #
@@ -62,9 +63,7 @@ def hash_password(plaintext: str) -> str:
     if not plaintext:
         raise ValueError("password must be a non-empty string")
     if len(plaintext) < MIN_PASSWORD_LENGTH:
-        raise ValueError(
-            f"password must be at least {MIN_PASSWORD_LENGTH} characters"
-        )
+        raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
     return _hasher().hash(plaintext)
 
 
@@ -124,10 +123,10 @@ class _RateLimitBucket:
 class LoginRateLimiter:
     """Tiny in-process fixed-window login rate limiter.
 
-    Tracks the number of failed login attempts per IP over a rolling
-    window. When the threshold is exceeded, the IP is locked until
-    the window resets. This is sufficient for MVP -- a single central
-    VPS, single uvicorn worker.
+    Tracks the number of failed login attempts per key over a rolling
+    window. Routes use both IP and username-derived keys so an attacker
+    cannot bypass the limiter by rotating one dimension only. This is
+    sufficient for MVP -- a single central VPS, single uvicorn worker.
     """
 
     def __init__(
@@ -161,6 +160,11 @@ class LoginRateLimiter:
         with self._lock:
             self._buckets.pop(key, None)
 
+    def reset_all(self) -> None:
+        """Clear all buckets; used by tests and admin maintenance hooks."""
+        with self._lock:
+            self._buckets.clear()
+
 
 # Module-level singleton used by the auth API.
 _rate_limiter = LoginRateLimiter()
@@ -183,6 +187,9 @@ def new_user_id() -> str:
 
 __all__ = [
     "DEFAULT_SESSION_TTL",
+    "LOGIN_RATE_LIMIT_MAX_FAILS",
+    "LOGIN_RATE_LIMIT_USERNAME_MAX_FAILS",
+    "LOGIN_RATE_LIMIT_WINDOW",
     "LoginRateLimiter",
     "MIN_PASSWORD_LENGTH",
     "generate_session_token",

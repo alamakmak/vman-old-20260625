@@ -21,9 +21,16 @@ from dataclasses import dataclass
 # Accepted algorithms for stored host keys. We are deliberately narrow
 # here: newer is safer, and the plan calls for strict host key checking.
 SUPPORTED_ALGORITHMS: frozenset[str] = frozenset(
-    {"ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384",
-     "ecdsa-sha2-nistp521", "rsa-sha2-256", "rsa-sha2-512",
-     "ssh-rsa", "ssh-dss"}
+    {
+        "ssh-ed25519",
+        "ecdsa-sha2-nistp256",
+        "ecdsa-sha2-nistp384",
+        "ecdsa-sha2-nistp521",
+        "rsa-sha2-256",
+        "rsa-sha2-512",
+        "ssh-rsa",
+        "ssh-dss",
+    }
 )
 
 # Regex for the SHA-256 OpenSSH fingerprint format.
@@ -68,9 +75,7 @@ def parse_fingerprint(algorithm: str, raw: str) -> HostKeyFingerprint:
         try:
             base64.b64decode(padded, validate=True)
         except Exception as exc:
-            raise ValueError(
-                f"fingerprint is not valid base64: {exc}"
-            ) from exc
+            raise ValueError(f"fingerprint is not valid base64: {exc}") from exc
         return HostKeyFingerprint(algorithm=algorithm, fingerprint=raw)
     # MD5 form
     if re.fullmatch(r"([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}", raw):
@@ -89,9 +94,7 @@ def fingerprint_from_public_key_bytes(
         raise ValueError(f"unsupported host key algorithm: {algorithm!r}")
     digest = hashlib.sha256(public_key_bytes).digest()
     body = base64.b64encode(digest).decode("ascii").rstrip("=")
-    return HostKeyFingerprint(
-        algorithm=algorithm, fingerprint=f"SHA256:{body}"
-    )
+    return HostKeyFingerprint(algorithm=algorithm, fingerprint=f"SHA256:{body}")
 
 
 def fingerprints_match(a: HostKeyFingerprint, b: HostKeyFingerprint) -> bool:

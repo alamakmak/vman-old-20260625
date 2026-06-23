@@ -127,9 +127,7 @@ class HostService:
                 session.refresh(host)
                 session.expunge(host)
         except IntegrityError as exc:
-            raise HostServiceError(
-                f"host with name {name!r} already exists"
-            ) from exc
+            raise HostServiceError(f"host with name {name!r} already exists") from exc
 
         self._audit.record(
             actor_user_id=actor_user_id,
@@ -248,7 +246,6 @@ class HostService:
         )
         return host
 
-
     # ------------------------------------------------------------------ #
     # OS / resource detection
     # ------------------------------------------------------------------ #
@@ -285,11 +282,13 @@ class HostService:
             # providing credentials + a transport; for the MVP we
             # wire the SubprocessTransport so detection is local.
             from vman.services.ssh_runner import SubprocessTransport
+
             transport = SubprocessTransport()
             expected_fp = None
             if host.host_key_fingerprint and host.host_key_algorithm:
                 try:
                     from vman.security.host_keys import parse_fingerprint
+
                     expected_fp = parse_fingerprint(
                         host.host_key_algorithm, host.host_key_fingerprint
                     )

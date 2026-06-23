@@ -126,9 +126,7 @@ def test_validate_rejects_malformed_yaml(client: TestClient) -> None:
     assert isinstance(detail, str) and detail
 
 
-def test_run_recipe_creates_job_and_persists_recipe_name(
-    client: TestClient, tmp_path
-) -> None:
+def test_run_recipe_creates_job_and_persists_recipe_name(client: TestClient, tmp_path) -> None:
     csrf = _setup_and_login(client)
     host_id = _seed_host(tmp_path / "vman.db")
     # Load the bundled healthcheck recipe to drive the run path.

@@ -73,9 +73,7 @@ def upgrade() -> None:
         ),
         sa.Column("ip_address", sa.String(length=64), nullable=True),
         sa.Column("user_agent", sa.String(length=512), nullable=True),
-        sa.Column(
-            "expires_at", sa.DateTime(timezone=True), nullable=False
-        ),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "created_at",
@@ -105,9 +103,7 @@ def upgrade() -> None:
             server_default=sa.func.current_timestamp(),
         ),
     )
-    op.create_index(
-        "ix_recovery_codes_user_id", "recovery_codes", ["user_id"]
-    )
+    op.create_index("ix_recovery_codes_user_id", "recovery_codes", ["user_id"])
 
 
 def downgrade() -> None:

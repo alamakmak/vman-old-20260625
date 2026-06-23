@@ -110,8 +110,7 @@ def decrypt_bytes(key: bytes, payload: bytes, *, aad: bytes = b"") -> bytes:
         return cipher.decrypt(nonce, ct_and_tag, aad)
     except InvalidTag as exc:
         raise CryptoError(
-            "decryption failed: invalid tag "
-            "(wrong key, wrong AAD, or tampered ciphertext)"
+            "decryption failed: invalid tag (wrong key, wrong AAD, or tampered ciphertext)"
         ) from exc
 
 
@@ -136,9 +135,7 @@ def decode_master_key_from_env(value: str) -> bytes:
     except (ValueError, TypeError) as exc:
         raise CryptoError("master key is not valid url-safe base64") from exc
     if len(raw) != 32:
-        raise CryptoError(
-            f"master key decoded to {len(raw)} bytes; expected exactly 32"
-        )
+        raise CryptoError(f"master key decoded to {len(raw)} bytes; expected exactly 32")
     return raw
 
 

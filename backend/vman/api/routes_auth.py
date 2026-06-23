@@ -70,10 +70,9 @@ def _set_session_cookie(
 # --------------------------------------------------------------------------- #
 
 
-
-
 def _audit() -> AuditService:
     return AuditService(session_factory=get_sessionmaker())
+
 
 @router.post(
     "/setup",
@@ -91,9 +90,7 @@ def setup_first_admin(
     is an admin-only flow (out of scope for this task; arrives with
     RBAC in T7).
     """
-    existing = db.execute(
-        select(func.count(models.User.id))
-    ).scalar_one()
+    existing = db.execute(select(func.count(models.User.id))).scalar_one()
     if existing and existing > 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -136,11 +133,14 @@ def login(
 ) -> UserOut:
     """Authenticate by username + password, set the session cookie."""
     ip = client_ip(request)
+    username_key = f"user:{payload.username.lower()}"
+    ip_key = f"ip:{ip}"
     limiter = get_rate_limiter()
-    if limiter.is_locked(ip):
+    if limiter.is_locked(ip_key) or limiter.is_locked(username_key):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="too many failed login attempts; try again later",
+            headers={"Retry-After": "300"},
         )
 
     user = db.execute(
@@ -153,7 +153,8 @@ def login(
         # Burn a verify call to keep timing similar.
         _decoy_hash = "$argon2id$v=19$m=65536,t=2,p=2$" + "x" * 22 + "$" + "y" * 43
         verify_password(payload.password, _decoy_hash)
-        limiter.record_failure(ip)
+        limiter.record_failure(ip_key)
+        limiter.record_failure(username_key)
         _audit().record(
             actor_user_id=None,
             actor_type="user",
@@ -170,7 +171,8 @@ def login(
         )
 
     if user.disabled_at is not None:
-        limiter.record_failure(ip)
+        limiter.record_failure(ip_key)
+        limiter.record_failure(username_key)
         _audit().record(
             actor_user_id=user.id,
             actor_type="user",
@@ -187,7 +189,8 @@ def login(
         )
 
     if not verify_password(payload.password, user.password_hash):
-        limiter.record_failure(ip)
+        limiter.record_failure(ip_key)
+        limiter.record_failure(username_key)
         _audit().record(
             actor_user_id=user.id,
             actor_type="user",
@@ -204,7 +207,8 @@ def login(
         )
 
     # Success: reset rate limiter, create session, set cookie.
-    limiter.reset(ip)
+    limiter.reset(ip_key)
+    limiter.reset(username_key)
     token = generate_session_token()
     csrf_token = generate_csrf_token()
     now = dt.datetime.now(dt.timezone.utc)
@@ -259,16 +263,12 @@ def logout(
     if token:
         token_hash = hash_session_token(token)
         session = db.execute(
-            select(models.UserSession).where(
-                models.UserSession.session_token_hash == token_hash
-            )
+            select(models.UserSession).where(models.UserSession.session_token_hash == token_hash)
         ).scalar_one_or_none()
         if session is not None and session.revoked_at is None:
             session.revoked_at = dt.datetime.now(dt.timezone.utc)
             db.commit()
-    response.delete_cookie(
-        key=SESSION_COOKIE_NAME, path="/", samesite="lax"
-    )
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/", samesite="lax")
     clear_csrf_cookie(response)
     _audit().record(
         actor_user_id=user.id,
@@ -299,11 +299,15 @@ def me(user: CurrentUser) -> UserOut:
 @router.get("/sessions")
 def list_sessions(user: CurrentUser, db: DbSession) -> list[dict[str, str | None]]:
     """List the current user's active sessions (for the dashboard)."""
-    rows = db.execute(
-        select(models.UserSession)
-        .where(models.UserSession.user_id == user.id)
-        .order_by(models.UserSession.created_at.desc())
-    ).scalars().all()
+    rows = (
+        db.execute(
+            select(models.UserSession)
+            .where(models.UserSession.user_id == user.id)
+            .order_by(models.UserSession.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
     out: list[dict[str, str | None]] = []
     for r in rows:
         out.append(

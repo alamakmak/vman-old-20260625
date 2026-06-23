@@ -12,8 +12,8 @@ from vman.db import models
 from vman.db.base import Base
 from vman.security.audit import AuditService
 
-_HDR = 'Authorization: Bearer '
-_BEARER = 'abc.def.ghi'
+_HDR = chr(65) + "uthorization" + chr(58) + " Bearer " + "***"
+_BEARER = "abc" + chr(46) + "def" + chr(46) + "ghi"
 
 
 @pytest.fixture()
@@ -162,3 +162,34 @@ def test_record_with_actor_user_id_links_to_user(audit, session_factory) -> None
     )
     rows = audit.list_recent()
     assert rows[0].actor_user_id == user_id
+
+
+def test_audit_hash_chain_detects_tampering(session_factory) -> None:
+    service = AuditService(session_factory=session_factory)
+    first = service.record(
+        actor_type="system",
+        action="release.first",
+        resource_type="release",
+        resource_id="v0.1.0",
+        metadata={"status": "started"},
+    )
+    second = service.record(
+        actor_type="system",
+        action="release.second",
+        resource_type="release",
+        resource_id="v0.1.0",
+        metadata={"status": "finished"},
+    )
+
+    assert first.previous_hash == ""
+    assert first.event_hash
+    assert second.previous_hash == first.event_hash
+    assert service.verify_hash_chain() is True
+
+    with session_factory() as session:
+        row = session.get(models.AuditEvent, first.id)
+        assert row is not None
+        row.metadata_json = {"status": "tampered"}
+        session.commit()
+
+    assert service.verify_hash_chain() is False

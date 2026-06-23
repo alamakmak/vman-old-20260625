@@ -135,9 +135,8 @@ class SubprocessTransport:
         from vman.security.host_keys import (
             fingerprint_from_public_key_bytes,
         )
-        return fingerprint_from_public_key_bytes(
-            "ssh-ed25519", self._key_blob
-        )
+
+        return fingerprint_from_public_key_bytes("ssh-ed25519", self._key_blob)
 
 
 class SshRunner:
@@ -173,24 +172,18 @@ class SshRunner:
     ) -> CommandResult:
         if not command or not command.strip():
             raise ValueError("command must be a non-empty string")
-        self._transport.connect(
-            host=self._host, port=self._port, user=self._username
-        )
+        self._transport.connect(host=self._host, port=self._port, user=self._username)
         try:
             # Strict host key check happens once, before any command.
             if self._expected_fingerprint is not None:
                 server_key = self._transport.server_host_key()
-                if not fingerprints_match(
-                    self._expected_fingerprint, server_key
-                ):
+                if not fingerprints_match(self._expected_fingerprint, server_key):
                     raise HostKeyMismatchError(
                         f"host key fingerprint mismatch: expected "
                         f"{self._expected_fingerprint!s}, got "
                         f"{server_key!s}"
                     )
-            raw = self._transport.run(
-                command=command, timeout=timeout, env=env
-            )
+            raw = self._transport.run(command=command, timeout=timeout, env=env)
             return CommandResult(
                 stdout=self._redactor.redact(raw.stdout),
                 stderr=self._redactor.redact(raw.stderr),

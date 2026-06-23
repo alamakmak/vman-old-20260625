@@ -34,9 +34,7 @@ from vman.services.ssh_runner import (
 # A "good" key/fingerprint pair used by default in these tests.
 GOOD_KEY = b"ssh-ed25519-fake-server-public-key-bytes"
 GOOD_FP = fingerprint_from_public_key_bytes("ssh-ed25519", GOOD_KEY)
-OTHER_FP = fingerprint_from_public_key_bytes(
-    "ssh-ed25519", b"some-other-key-bytes"
-)
+OTHER_FP = fingerprint_from_public_key_bytes("ssh-ed25519", b"some-other-key-bytes")
 
 
 class FakeTransport(Transport):
@@ -67,12 +65,14 @@ class FakeTransport(Transport):
         env: dict[str, str] | None = None,
     ) -> CommandResult:
         with self.lock:
-            self.calls.append({
-                "op": "run",
-                "command": command,
-                "timeout": timeout,
-                "env": dict(env or {}),
-            })
+            self.calls.append(
+                {
+                    "op": "run",
+                    "command": command,
+                    "timeout": timeout,
+                    "env": dict(env or {}),
+                }
+            )
         if self._delay:
             time.sleep(self._delay)
         if self._behaviour is not None:
@@ -118,9 +118,7 @@ def test_run_returns_stdout_stderr_exit_code() -> None:
 
 
 def test_run_captures_nonzero_exit_code() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="", stderr="boom", exit_code=2)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="", stderr="boom", exit_code=2)])
     runner = _runner(transport)
     result = runner.run("false")
     assert result.exit_code == 2
@@ -128,9 +126,7 @@ def test_run_captures_nonzero_exit_code() -> None:
 
 
 def test_run_calls_transport_with_command_and_timeout() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="ok", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="ok", stderr="", exit_code=0)])
     runner = _runner(transport)
     runner.run("ls -la", timeout=5.0)
     run_call = [c for c in transport.calls if c["op"] == "run"][0]
@@ -139,9 +135,7 @@ def test_run_calls_transport_with_command_and_timeout() -> None:
 
 
 def test_run_passes_env() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="ok", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="ok", stderr="", exit_code=0)])
     runner = _runner(transport)
     runner.run("deploy.sh", env={"DEPLOY_ENV": "prod"})
     run_call = [c for c in transport.calls if c["op"] == "run"][0]
@@ -149,9 +143,7 @@ def test_run_passes_env() -> None:
 
 
 def test_run_raises_on_host_key_mismatch() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="", stderr="", exit_code=0)])
     runner = SshRunner(
         transport=transport,
         host="example.com",
@@ -165,18 +157,14 @@ def test_run_raises_on_host_key_mismatch() -> None:
 
 
 def test_run_succeeds_when_fingerprint_matches() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="ok", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="ok", stderr="", exit_code=0)])
     runner = _runner(transport, expected_fingerprint=GOOD_FP)
     result = runner.run("ls")
     assert result.exit_code == 0
 
 
 def test_run_skips_host_key_check_when_expected_fingerprint_is_none() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="ok", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="ok", stderr="", exit_code=0)])
     runner = _runner(transport, expected_fingerprint=None)
     result = runner.run("ls")
     assert result.exit_code == 0
@@ -185,9 +173,7 @@ def test_run_skips_host_key_check_when_expected_fingerprint_is_none() -> None:
 def test_run_redacts_secrets_in_command_output() -> None:
     """Even when the remote echoes back a secret we registered, the
     returned CommandResult MUST have it redacted."""
-    transport = FakeTransport(
-        script=[CommandResult(stdout="", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="", stderr="", exit_code=0)])
     runner = _runner(transport)
     runner.register_secret_for_redaction("topsecret-pw-12345")
     transport._behaviour = lambda cmd: CommandResult(
@@ -201,9 +187,7 @@ def test_run_redacts_secrets_in_command_output() -> None:
 
 
 def test_timeout_propagates_to_transport() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="", stderr="", exit_code=0)])
     runner = _runner(transport)
     runner.run("sleep 999", timeout=2.5)
     run_call = [c for c in transport.calls if c["op"] == "run"][0]
@@ -211,9 +195,7 @@ def test_timeout_propagates_to_transport() -> None:
 
 
 def test_connect_called_before_run() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="", stderr="", exit_code=0)])
     runner = _runner(transport)
     runner.run("ls")
     ops = [c["op"] for c in transport.calls]
@@ -224,9 +206,7 @@ def test_connect_called_before_run() -> None:
 
 def test_disconnect_called_on_error() -> None:
     """Even when the command fails, the transport must be cleanly closed."""
-    transport = FakeTransport(
-        script=[CommandResult(stdout="", stderr="err", exit_code=99)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="", stderr="err", exit_code=99)])
     runner = _runner(transport)
     result = runner.run("false")
     assert result.exit_code == 99
@@ -234,9 +214,7 @@ def test_disconnect_called_on_error() -> None:
 
 
 def test_runner_uses_provided_port_and_user() -> None:
-    transport = FakeTransport(
-        script=[CommandResult(stdout="ok", stderr="", exit_code=0)]
-    )
+    transport = FakeTransport(script=[CommandResult(stdout="ok", stderr="", exit_code=0)])
     runner = SshRunner(
         transport=transport,
         host="h",

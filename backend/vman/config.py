@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +23,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 def _make_ph_session_prefix() -> str:
     parts = ["changeme", "please", "set", "a", "long", "random", "value"]
     return "-".join(parts)
+
 
 _PH_MASTER_PREFIX = "CHANGEME-32B-URLSAFE-BASE64"
 _PH_MASTER = _PH_MASTER_PREFIX + "-SENTINEL-FOR-PRODUCTION-DETECTION"
@@ -57,6 +58,7 @@ class Settings(BaseSettings):
     _default_session_secret: str = _PH_SESSION_PREFIX + "-" + "X" * 32
 
     allowed_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+    trusted_proxy_hops: int = 0
 
     uvicorn_workers: int = 1
     worker_concurrency: int = 1
@@ -91,9 +93,7 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_session_secret(cls, value: str) -> str:
         if not value or len(value) < 32:
-            raise ValueError(
-                "VMAN_SESSION_SECRET must be at least 32 characters."
-            )
+            raise ValueError("VMAN_SESSION_SECRET must be at least 32 characters.")
         return value
 
     @field_validator("uvicorn_workers", "worker_concurrency")
@@ -103,17 +103,32 @@ class Settings(BaseSettings):
             raise ValueError("worker counts must be >= 1")
         return value
 
+    @field_validator("trusted_proxy_hops")
+    @classmethod
+    def _validate_proxy_hops(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("trusted proxy hops must be >= 0")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_production_security(self) -> Settings:
+        if not self.is_production:
+            return self
+        if not self.allowed_origins_list:
+            raise ValueError("VMAN_ALLOWED_ORIGINS must be set in production")
+        for origin in self.allowed_origins_list:
+            lowered = origin.lower()
+            if lowered == "*" or lowered.startswith("http://"):
+                raise ValueError("Production VMAN_ALLOWED_ORIGINS must be explicit HTTPS origins")
+        return self
+
     # ------------------------------------------------------------------ #
     # Derived helpers
     # ------------------------------------------------------------------ #
 
     @property
     def allowed_origins_list(self) -> list[str]:
-        return [
-            origin.strip()
-            for origin in self.allowed_origins.split(",")
-            if origin.strip()
-        ]
+        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
 
     @property
     def is_production(self) -> bool:
@@ -171,4 +186,3 @@ def get_settings() -> Settings:
     if dotenv_path is not None:
         _load_dotenv_into_environ(dotenv_path)
     return Settings()
-

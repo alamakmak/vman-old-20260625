@@ -63,20 +63,12 @@ def _job_to_out(job: models.Job) -> dict:
         "risk_level": job.risk_level,
         "approval_status": job.approval_status,
         "approval_requested_at": (
-            job.approval_requested_at.isoformat()
-            if job.approval_requested_at
-            else None
+            job.approval_requested_at.isoformat() if job.approval_requested_at else None
         ),
         "approved_by_user_id": job.approved_by_user_id,
-        "approved_at": (
-            job.approved_at.isoformat() if job.approved_at else None
-        ),
-        "started_at": (
-            job.started_at.isoformat() if job.started_at else None
-        ),
-        "finished_at": (
-            job.finished_at.isoformat() if job.finished_at else None
-        ),
+        "approved_at": (job.approved_at.isoformat() if job.approved_at else None),
+        "started_at": (job.started_at.isoformat() if job.started_at else None),
+        "finished_at": (job.finished_at.isoformat() if job.finished_at else None),
         "timeout_seconds": job.timeout_seconds,
         "exit_code": job.exit_code,
         "error_summary_redacted": job.error_summary_redacted,
@@ -134,9 +126,7 @@ def get_job(request: Request, job_id: str, user: CurrentUser) -> dict:
     svc = _service(request)
     job = svc.get(job_id)
     if job is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="job not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="job not found")
     out = _job_to_out(job)
     out["logs"] = [
         {
@@ -161,9 +151,7 @@ def get_job_logs(
     svc = _service(request)
     job = svc.get(job_id)
     if job is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="job not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="job not found")
     return [
         {
             "id": log.id,
@@ -252,10 +240,7 @@ async def _sse_log_stream(
             elif ev.kind == "status":
                 yield _status_event_to_sse(ev).encode("utf-8")
                 last_status_seq = ev.seq
-                if (
-                    isinstance(ev.data, dict)
-                    and ev.data.get("status") in _terminal_statuses()
-                ):
+                if isinstance(ev.data, dict) and ev.data.get("status") in _terminal_statuses():
                     return
 
         heartbeat_interval = 15.0
@@ -311,9 +296,7 @@ async def stream_job_logs(
     svc = _service(request)
     job = svc.get(job_id)
     if job is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="job not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="job not found")
     broker = _broker(request)
 
     async def event_source() -> AsyncIterator[bytes]:
@@ -337,9 +320,7 @@ async def stream_job_logs(
 # --------------------------------------------------------------------------- #
 
 
-@router.post(
-    "/command", status_code=status.HTTP_201_CREATED
-)
+@router.post("/command", status_code=status.HTTP_201_CREATED)
 def create_command_job(
     request: Request,
     payload: CommandJobCreate,
@@ -373,9 +354,7 @@ def cancel_job(
     try:
         job = _service(request).cancel(job_id=job_id, actor_user_id=user.id)
     except JobNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return _job_to_out(job)
 
 
@@ -389,13 +368,9 @@ def retry_job(
     try:
         job = _service(request).retry(job_id=job_id, actor_user_id=user.id)
     except JobNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except JobConflictError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return _job_to_out(job)
 
 
@@ -414,13 +389,9 @@ def approve_job(
     try:
         job = _service(request).approve(job_id=job_id, actor_user_id=user.id)
     except JobNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except JobConflictError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return _job_to_out(job)
 
 
@@ -439,13 +410,9 @@ def deny_job(
             reason=payload.reason,
         )
     except JobNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except JobConflictError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return _job_to_out(job)
 
 

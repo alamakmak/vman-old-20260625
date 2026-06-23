@@ -71,12 +71,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth_router)
     from vman.api.routes_audit import router as audit_router
+
     app.include_router(audit_router)
     from vman.api.routes_hosts import router as hosts_router
+
     app.include_router(hosts_router)
     from vman.api.routes_jobs import router as jobs_router
+
     app.include_router(jobs_router)
     from vman.api.routes_recipes import router as recipes_router
+
     app.include_router(recipes_router)
 
     # ------------------------------------------------------------------ #
@@ -121,9 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------------ #
 
     @app.exception_handler(RequestValidationError)
-    async def _on_validation_error(
-        request: Request, exc: RequestValidationError
-    ) -> JSONResponse:
+    async def _on_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         # Drop the raw input + ctx from the error list. ``input`` may
         # contain a leaked secret the user pasted into a form field;
         # ``ctx`` may contain non-JSON-serialisable Exception objects
@@ -145,9 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.exception_handler(HTTPException)
-    async def _on_http_exception(
-        request: Request, exc: HTTPException
-    ) -> JSONResponse:
+    async def _on_http_exception(request: Request, exc: HTTPException) -> JSONResponse:
         # Preserve the original status code; only standardize the body.
         return JSONResponse(
             status_code=exc.status_code,
@@ -156,9 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.exception_handler(Exception)
-    async def _on_unhandled_exception(
-        request: Request, exc: Exception
-    ) -> JSONResponse:
+    async def _on_unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
         # Never echo the message or stack trace -- it could contain
         # secret data from a config or a connection string. Log on the
         # server side and respond with a generic message.
@@ -176,7 +174,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 app = create_app()
 
 
-
 _worker_singleton: object | None = None
 
 
@@ -192,6 +189,7 @@ def start_background_worker() -> object:
         from vman.db.session import get_sessionmaker
         from vman.services.events import JobEventBroker
         from vman.services.worker import JobWorker
+
         broker = JobEventBroker()
         _worker_singleton = JobWorker(
             session_factory=get_sessionmaker(),

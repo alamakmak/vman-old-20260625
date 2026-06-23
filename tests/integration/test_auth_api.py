@@ -36,7 +36,7 @@ def client(tmp_path, monkeypatch):
     # failures don't lock the next test out of the same IP (TestClient).
     from vman.security.auth import get_rate_limiter
 
-    get_rate_limiter()._buckets.clear()
+    get_rate_limiter().reset_all()
     # Initialise the schema in the test DB.
     from sqlalchemy import create_engine
 
@@ -150,9 +150,7 @@ def test_logout_revokes_session(client: TestClient) -> None:
     assert client.get("/api/auth/me").status_code == 200
     # Logout (with CSRF token -- the login response set vman_csrf)
     csrf = client.cookies.get("vman_csrf") or ""
-    resp = client.post(
-        "/api/auth/logout", headers={"X-CSRF-Token": csrf}
-    )
+    resp = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
     assert resp.status_code == 200
     # Cookie cleared
     assert resp.headers.get("set-cookie", "").find("vman_session") != -1
@@ -187,6 +185,7 @@ def test_session_token_in_db_is_a_hash_not_plaintext(client: TestClient) -> None
 
     import vman.db.models  # noqa: F401
     from vman.db.base import Base
+
     eng = create_engine(get_settings().database_url, future=True)
     Base.metadata.create_all(eng)
     with get_sessionmaker()() as s:
@@ -202,12 +201,14 @@ def test_session_token_in_db_is_a_hash_not_plaintext(client: TestClient) -> None
 
 def test_disabled_user_cannot_login(client: TestClient) -> None:
     import datetime as dt
+
     _setup_admin(client)
     # Disable the user directly via DB.
     from sqlalchemy import create_engine, update
 
     import vman.db.models  # noqa: F401
     from vman.db.base import Base
+
     eng = create_engine(get_settings().database_url, future=True)
     Base.metadata.create_all(eng)
     with eng.begin() as conn:
@@ -222,3 +223,26 @@ def test_disabled_user_cannot_login(client: TestClient) -> None:
         json={"username": "alice", "password": "S3cret-passphrase!!"},
     )
     assert resp.status_code == 401
+
+
+def test_login_rate_limit_tracks_username_across_forwarded_for_spoofing(client: TestClient) -> None:
+    client.post(
+        "/api/auth/setup",
+        json={"username": "alice", "password": "S3cret-passphrase!!"},
+    )
+
+    for index in range(5):
+        resp = client.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "wrong-passphrase!!"},
+            headers={"X-Forwarded-For": f"203.0.113.{index}"},
+        )
+        assert resp.status_code == 401
+
+    blocked = client.post(
+        "/api/auth/login",
+        json={"username": "alice", "password": "wrong-passphrase!!"},
+        headers={"X-Forwarded-For": "203.0.113.250"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after") == "300"

@@ -40,9 +40,7 @@ def _build_runner(host: models.Host, transport: Transport) -> SshRunner:
     expected_fp = None
     if host.host_key_fingerprint and host.host_key_algorithm:
         try:
-            expected_fp = parse_fingerprint(
-                host.host_key_algorithm, host.host_key_fingerprint
-            )
+            expected_fp = parse_fingerprint(host.host_key_algorithm, host.host_key_fingerprint)
         except ValueError:
             expected_fp = None
     return SshRunner(
@@ -71,9 +69,7 @@ class JobWorker:
         # of the application; the broker is wired through that service
         # so any state transition goes through the same code path.
         self._broker: JobEventBroker = broker if broker is not None else JobEventBroker()
-        self._service = JobService(
-            session_factory=session_factory, broker=self._broker
-        )
+        self._service = JobService(session_factory=session_factory, broker=self._broker)
         self._transport_factory = transport_factory
         self._poll_interval_s = poll_interval_s
         self._stop = threading.Event()
@@ -83,9 +79,7 @@ class JobWorker:
         if self._thread is not None:
             return
         self._stop.clear()
-        self._thread = threading.Thread(
-            target=self._run_forever, name="vman-worker", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run_forever, name="vman-worker", daemon=True)
         self._thread.start()
 
     def stop(self, timeout: float = 5.0) -> None:
@@ -140,13 +134,9 @@ class JobWorker:
             return True
         # Persist any captured output.
         for line in result.stdout.splitlines():
-            self._service.append_log(
-                job_id=job.id, stream="stdout", line=line
-            )
+            self._service.append_log(job_id=job.id, stream="stdout", line=line)
         for line in result.stderr.splitlines():
-            self._service.append_log(
-                job_id=job.id, stream="stderr", line=line
-            )
+            self._service.append_log(job_id=job.id, stream="stderr", line=line)
         # Check for cancellation before completing.
         current = self._service.get(job.id)
         if current is not None and current.status == "cancelled":
@@ -154,9 +144,7 @@ class JobWorker:
         self._service.complete(
             job_id=job.id,
             exit_code=result.exit_code,
-            error_summary=(
-                "command timed out" if result.timed_out else None
-            ),
+            error_summary=("command timed out" if result.timed_out else None),
         )
         return True
 

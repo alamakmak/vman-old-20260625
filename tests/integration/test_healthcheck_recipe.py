@@ -203,12 +203,30 @@ def test_healthcheck_yaml_is_valid_recipe() -> None:
     # the start of a shell line. Substring matches in prose comments
     # like "form" would otherwise false-positive this check.
     forbidden_prefixes = (
-        "rm ", "mv ", "cp ", "truncate ", "sed -i", "apt-get install",
-        "apt install", "apt upgrade", "apt-get upgrade", "apt-get remove",
-        "systemctl restart", "systemctl stop", "systemctl disable",
-        "systemctl enable", "systemctl start", "systemctl mask",
-        "shutdown ", "reboot", "poweroff", "halt", "mkfs", "dd if=",
+        "rm ",
+        "mv ",
+        "cp ",
+        "truncate ",
+        "sed -i",
+        "apt-get install",
+        "apt install",
+        "apt upgrade",
+        "apt-get upgrade",
+        "apt-get remove",
+        "systemctl restart",
+        "systemctl stop",
+        "systemctl disable",
+        "systemctl enable",
+        "systemctl start",
+        "systemctl mask",
+        "shutdown ",
+        "reboot",
+        "poweroff",
+        "halt",
+        "mkfs",
+        "dd if=",
     )
+
     def _stripped_command_lines(runs: list[str]) -> list[str]:
         out: list[str] = []
         for run in runs:
@@ -218,6 +236,7 @@ def test_healthcheck_yaml_is_valid_recipe() -> None:
                     continue
                 out.append(line)
         return out
+
     for phase in ("preflight", "steps", "verify", "rollback"):
         for item in recipe.get(phase, []):
             lines = _stripped_command_lines([item["run"]])
@@ -279,9 +298,7 @@ def test_healthcheck_runs_end_to_end_and_records_summary(
     )
 
     with get_sessionmaker()() as session:
-        job = session.execute(
-            select(models.Job).where(models.Job.id == job_id)
-        ).scalar_one()
+        job = session.execute(select(models.Job).where(models.Job.id == job_id)).scalar_one()
         assert job.status == "success", f"job did not succeed: {job.error_summary}"
         assert job.exit_code == 0
         steps = (
@@ -296,9 +313,7 @@ def test_healthcheck_runs_end_to_end_and_records_summary(
 
         # All steps must have succeeded. None should be skipped or failed.
         for step in steps:
-            assert step.status == "success", (
-                f"step {step.name!r} status={step.status!r}"
-            )
+            assert step.status == "success", f"step {step.name!r} status={step.status!r}"
 
         # Verify all expected phase:step pairs exist.
         names = {s.name for s in steps}
@@ -315,16 +330,18 @@ def test_healthcheck_runs_end_to_end_and_records_summary(
 
         # The captured logs must contain fragments of every resource
         # section so a real run would surface the data in the UI.
-        log_rows = session.execute(
-            select(models.JobLog).where(models.JobLog.job_id == job_id)
-        ).scalars().all()
+        log_rows = (
+            session.execute(select(models.JobLog).where(models.JobLog.job_id == job_id))
+            .scalars()
+            .all()
+        )
         log_text = "\n".join(row.line_redacted for row in log_rows)
         assert "mem_total_kb" in log_text
         assert "root_use_pct" in log_text
         assert "load average" in log_text
         assert "uptime_seconds" in log_text
         assert "python3" in log_text  # top CPU processes
-        assert ":22" in log_text      # listening ports
+        assert ":22" in log_text  # listening ports
 
 
 def test_healthcheck_recipe_declares_ubuntu_debian_support() -> None:
@@ -365,9 +382,7 @@ def test_healthcheck_handles_step_failure_gracefully(
     )
 
     with get_sessionmaker()() as session:
-        job = session.execute(
-            select(models.Job).where(models.Job.id == job_id)
-        ).scalar_one()
+        job = session.execute(select(models.Job).where(models.Job.id == job_id)).scalar_one()
         assert job.status == "failed"
         steps = (
             session.execute(

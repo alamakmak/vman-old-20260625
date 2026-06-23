@@ -104,31 +104,21 @@ def test_redacts_basic_auth_in_url() -> None:
 
 
 def test_redacts_pem_private_key_block() -> None:
-    pem = (
-        "-----BEGIN RSA PRIVATE KEY-----\n"
-        "somebase64content\n"
-        "-----END RSA PRIVATE KEY-----\n"
-    )
+    pem = "-----BEGIN RSA PRIVATE KEY-----\nsomebase64content\n-----END RSA PRIVATE KEY-----\n"
     out = default_redactor().redact(pem)
     assert "BEGIN RSA PRIVATE KEY" not in out
     assert "somebase64content" not in out
 
 
 def test_redacts_openssh_private_key_marker() -> None:
-    block = (
-        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
-        "xyz\n"
-        "-----END OPENSSH PRIVATE KEY-----\n"
-    )
+    block = "-----BEGIN OPENSSH PRIVATE KEY-----\nxyz\n-----END OPENSSH PRIVATE KEY-----\n"
     out = default_redactor().redact(block)
     assert "BEGIN OPENSSH PRIVATE KEY" not in out
     assert "xyz" not in out
 
 
 def test_redacts_key_value_pair_with_password_keyword() -> None:
-    out = default_redactor().redact(
-        "db_password=verylongdatabasepasswordvalue12345"
-    )
+    out = default_redactor().redact("db_password=verylongdatabasepasswordvalue12345")
     assert "verylongdatabasepasswordvalue12345" not in out
     assert "db_password=" in out  # the key name is preserved
 

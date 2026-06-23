@@ -64,8 +64,8 @@ def test_settings_low_resource_defaults_are_one() -> None:
 
 # Sentinel values whose first 32 chars match the placeholder prefixes baked
 # into Settings, so the production check correctly rejects them.
-PH_MASTER_SENTINEL = 'CHANGEME-32B-URLSAFE-BASE64-_PH_MASTER_VALUE-SENTINEL'
-PH_SESSION_SENTINEL = 'changeme-please-set-a-long-random-value-_PH_SESSION_VALUE-SENTINEL'
+PH_MASTER_SENTINEL = "CHANGEME-32B-URLSAFE-BASE64-_PH_MASTER_VALUE-SENTINEL"
+PH_SESSION_SENTINEL = "changeme-please-set-a-long-random-value-_PH_SESSION_VALUE-SENTINEL"
 
 
 def test_settings_reject_placeholder_master_key_in_production(
@@ -92,6 +92,7 @@ def test_settings_accept_strong_master_key_in_production(
     monkeypatch.setenv("VMAN_MASTER_KEY", "Z" * 44)
     # 64 chars, does not start with the placeholder prefix.
     monkeypatch.setenv("VMAN_SESSION_SECRET", "Y" * 64)
+    monkeypatch.setenv("VMAN_ALLOWED_ORIGINS", "https://vman.example.test")
     get_settings.cache_clear()  # type: ignore[attr-defined]
     try:
         s = Settings()

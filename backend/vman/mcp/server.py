@@ -150,12 +150,16 @@ def create_mcp_server() -> FastMCP:
         safe_limit = max(1, min(int(limit), 500))
         safe_offset = max(0, int(offset))
         with get_sessionmaker()() as session:
-            rows = session.execute(
-                select(models.Host)
-                .order_by(models.Host.name.asc())
-                .limit(safe_limit)
-                .offset(safe_offset)
-            ).scalars().all()
+            rows = (
+                session.execute(
+                    select(models.Host)
+                    .order_by(models.Host.name.asc())
+                    .limit(safe_limit)
+                    .offset(safe_offset)
+                )
+                .scalars()
+                .all()
+            )
             return {"hosts": [_host_to_dict(row) for row in rows]}
 
     @mcp.tool()
@@ -232,9 +236,7 @@ def create_mcp_server() -> FastMCP:
         except RecipeSchemaError as exc:
             return {"error": _safe_text(exc)}
         with get_sessionmaker()() as session:
-            job = session.execute(
-                select(models.Job).where(models.Job.id == job_id)
-            ).scalar_one()
+            job = session.execute(select(models.Job).where(models.Job.id == job_id)).scalar_one()
             return {
                 "job_id": job.id,
                 "status": job.status,
