@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
+import yaml  # type: ignore[import-untyped]
 
 from vman.db import models
 from vman.security.audit import AuditService
@@ -128,7 +128,7 @@ def validate_recipe(data):
     return recipe
 
 
-def _validate_phase(items, name):  # type: ignore[no-untyped-def]
+def _validate_phase(items, name):
     if items is None:
         return []
     if not isinstance(items, list):
@@ -146,13 +146,13 @@ def _validate_phase(items, name):  # type: ignore[no-untyped-def]
 
 
 def render_text(
-    text,  # type: ignore[no-untyped-def]
-    values,  # type: ignore[no-untyped-def]
+    text,
+    values,
     *,
-    var_type=None,  # type: ignore[no-untyped-def]
+    var_type=None,
 ):
     """Render `{{ name }}` tokens in `text` using `values`."""
-    def _replace(match):  # type: ignore[no-untyped-def]
+    def _replace(match):
         name = match.group(1)
         if name not in values:
             raise RecipeSchemaError(
@@ -179,7 +179,7 @@ class StepOutcome:
 class RecipeEngine:
     def __init__(
         self, *, session_factory, ssh_runner_factory=None
-    ):  # type: ignore[no-untyped-def]
+    ):
         self._session_factory = session_factory
         self._service = JobService(session_factory=session_factory)
         self._audit = AuditService(
@@ -189,13 +189,13 @@ class RecipeEngine:
         self._redactor = default_redactor()
         self._ssh_runner_factory = ssh_runner_factory
 
-    def policy_decision(self, recipe, *, environment="experiment"):  # type: ignore[no-untyped-def]
+    def policy_decision(self, recipe, *, environment="experiment"):
         return decision_for_recipe(recipe, environment=environment)
 
     def run_recipe(
         self, *, recipe, host_id, actor_user_id=None,
         vars_values=None, timeout_seconds=600,
-    ):  # type: ignore[no-untyped-def]
+    ):
         """Run the recipe synchronously. Returns the created job id."""
         effective_vars = {}
         for name, spec in (recipe.get("vars") or {}).items():
@@ -235,7 +235,7 @@ class RecipeEngine:
             ("verify", recipe.get("verify") or []),
         ]
         cumulative_index = 0
-        failure = None  # type: ignore[var-annotated]
+        failure: StepOutcome | None = None
         for phase_name, phase_items in phases:
             for item in phase_items:
                 if failure is not None:
@@ -287,7 +287,7 @@ class RecipeEngine:
             self._service.complete(job_id=job_id, exit_code=0)
         return job_id
 
-    def _build_runner(self, host):  # type: ignore[no-untyped-def]
+    def _build_runner(self, host):
         if self._ssh_runner_factory is not None:
             return self._ssh_runner_factory(host)
         from vman.security.host_keys import parse_fingerprint
@@ -410,7 +410,7 @@ class RecipeEngine:
             duration_s=duration,
         )
 
-    def _record_step(self, *, job_id, phase, index, name, status, exit_code):  # type: ignore[no-untyped-def]
+    def _record_step(self, *, job_id, phase, index, name, status, exit_code):
         step_id = uuid.uuid4().hex
         with self._session_factory() as session:
             step = models.JobStep(
@@ -426,7 +426,7 @@ class RecipeEngine:
             session.commit()
         return step_id
 
-    def _finalise_step(self, *, step_id, status, exit_code, error_summary):  # type: ignore[no-untyped-def]
+    def _finalise_step(self, *, step_id, status, exit_code, error_summary):
         from sqlalchemy import select
         with self._session_factory() as session:
             step = session.execute(
