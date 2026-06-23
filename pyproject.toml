@@ -52,6 +52,7 @@ dev = [
 [project.scripts]
 vmanctl = "vman.cli.main:app"
 vman-api = "vman.main:run"
+vman-worker = "vman.worker:main"
 vman-mcp = "vman.mcp.server:main"
 
 [tool.setuptools.packages.find]

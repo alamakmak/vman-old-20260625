@@ -92,7 +92,7 @@ and documented in `.env.example`:
 
 - `VMAN_DATABASE_URL` = SQLite (no PostgreSQL service required)
 - `VMAN_QUEUE_BACKEND` = `sqlite` (no Redis required)
-- `UVICORN_WORKERS` = 1
+- `VMAN_UVICORN_WORKERS` = 1
 - `VMAN_WORKER_CONCURRENCY` = 1
 - `VMAN_MAX_PARALLEL_HOST_JOBS` = 1
 - `VMAN_MAX_GLOBAL_JOBS` = 1

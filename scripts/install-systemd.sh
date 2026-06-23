@@ -1,192 +1,176 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# VMAN Deployment Script
-# Creates systemd units for vman-api and vman-worker, starts them, and verifies health.
+# Install VMAN systemd services.
+#
+# The script is intentionally idempotent and configurable so operators can run
+# it on a VPS, while tests can exercise it in a temporary directory:
+#
+#   VMAN_SYSTEMD_DIR=/tmp/systemd \
+#   VMAN_CONFIG_DIR=/tmp/etc-vman \
+#   VMAN_VARLIB_DIR=/tmp/lib-vman \
+#   VMAN_SKIP_SYSTEMCTL=1 \
+#   bash scripts/install-systemd.sh
 
-# Configuration
-REPO_ROOT="/home/ubuntu/vman"
-VMCONF_DIR="/etc/vman"
-ENV_FILE="${VMCONF_DIR}/vman.env"
-API_SERVICE="/etc/systemd/system/vman-api.service"
-WORKER_SERVICE="/etc/systemd/system/vman-worker.service"
+REPO_ROOT="${VMAN_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+SYSTEMD_DIR="${VMAN_SYSTEMD_DIR:-/etc/systemd/system}"
+VMCONF_DIR="${VMAN_CONFIG_DIR:-/etc/vman}"
+VARLIB_DIR="${VMAN_VARLIB_DIR:-/var/lib/vman}"
+ENV_FILE="${VMAN_ENV_FILE:-${VMCONF_DIR}/vman.env}"
+API_SERVICE="${SYSTEMD_DIR}/vman-api.service"
+WORKER_SERVICE="${SYSTEMD_DIR}/vman-worker.service"
+SKIP_SYSTEMCTL="${VMAN_SKIP_SYSTEMCTL:-0}"
+START_SERVICES="${VMAN_START_SERVICES:-1}"
+HEALTH_URL="${VMAN_HEALTH_URL:-http://127.0.0.1:8765/api/health}"
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+log() { printf '[vman-install] %s\n' "$*"; }
+fatal() { printf '[vman-install] ERROR: %s\n' "$*" >&2; exit 1; }
 
-log_info() { echo -e "${GREEN}[INFO]${NC} $*"; }
-log_warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
+require_file() {
+    local path="$1"
+    [[ -f "${path}" ]] || fatal "required file not found: ${path}"
+}
 
-# Ensure we are in the repo root
-cd "${REPO_ROOT}" || { log_error "Cannot change to repository root ${REPO_ROOT}"; exit 1; }
+write_file_if_changed() {
+    local path="$1"
+    local tmp
+    tmp="$(mktemp)"
+    cat > "${tmp}"
+    if [[ -f "${path}" ]] && cmp -s "${tmp}" "${path}"; then
+        rm -f "${tmp}"
+        log "unchanged: ${path}"
+        return 0
+    fi
+    install -m 0644 "${tmp}" "${path}"
+    rm -f "${tmp}"
+    log "wrote: ${path}"
+}
 
-# Create /etc/vman directory
-if [[ ! -d "${VMCONF_DIR}" ]]; then
-    log_info "Creating ${VMCONF_DIR}"
-    mkdir -p "${VMCONF_DIR}"
-fi
+cd "${REPO_ROOT}" || fatal "cannot cd to ${REPO_ROOT}"
+require_file "${REPO_ROOT}/.env.example"
 
-# Environment file template
+install -d -m 0755 "${SYSTEMD_DIR}"
+install -d -m 0750 "${VMCONF_DIR}" "${VARLIB_DIR}" "${REPO_ROOT}/data"
+
 if [[ ! -f "${ENV_FILE}" ]]; then
-    log_info "Creating environment file template at ${ENV_FILE}"
-    cp .env.example "${ENV_FILE}"
-    # Leave safe placeholders; operators must replace before production use.
-    sed -i 's|^VMAN_MASTER_KEY=.*|VMAN_MASTER_KEY=change-me-generate-with-generate-master-key|' "${ENV_FILE}"
-    sed -i 's|^VMAN_SESSION_SECRET=.*|VMAN_SESSION_SECRET=change-me-generate-with-secrets-token-urlsafe|' "${ENV_FILE}"
+    install -m 0600 "${REPO_ROOT}/.env.example" "${ENV_FILE}"
+    # Production-safe defaults for systemd installs. Operators must replace the
+    # secret placeholders before using the service for real target credentials.
+    python3 - "${ENV_FILE}" <<'PY'
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+replacements = {
+    "VMAN_ENV=development": "VMAN_ENV=production",
+    "VMAN_DATABASE_URL=sqlite:///./data/vman.db": "VMAN_DATABASE_URL=sqlite:////var/lib/vman/vman.db",
+    "VMAN_ALLOWED_ORIGINS=http://127.0.0.1:5173,http://localhost:5173": "VMAN_ALLOWED_ORIGINS=https://vman.example.com",
+    "VMAN_MASTER_KEY=replace-with-32-byte-urlsafe-base64-key": "VMAN_MASTER_KEY=CHANGEME-GENERATE-WITH-python-scripts-generate-master-key-py",
+    "VMAN_SESSION_SECRET=replace-with-long-random-secret": "VMAN_SESSION_SECRET=CHANGEME-GENERATE-WITH-python-secrets-token-urlsafe-64",
+}
+for old, new in replacements.items():
+    text = text.replace(old, new)
+path.write_text(text, encoding="utf-8")
+PY
     chmod 0600 "${ENV_FILE}"
+    log "created env template: ${ENV_FILE}"
 else
-    log_info "Environment file already exists at ${ENV_FILE}; skipping"
+    chmod 0600 "${ENV_FILE}"
+    log "env file exists, left contents unchanged: ${ENV_FILE}"
 fi
 
-# Determine service user (prefer www-data, fallback to nogroup)
-if id -u www-data >/dev/null 2>&1; then
+if id -u vman >/dev/null 2>&1; then
+    SERVICE_USER="vman"
+    SERVICE_GROUP="vman"
+elif id -u www-data >/dev/null 2>&1; then
     SERVICE_USER="www-data"
     SERVICE_GROUP="www-data"
 else
-    SERVICE_USER="nogroup"
+    SERVICE_USER="nobody"
     SERVICE_GROUP="nogroup"
 fi
 
-# Function to create service file if missing or outdated
-create_service() {
-    local service_path="$1"
-    local service_name="$2"
-    local description="$3"
-    local exec_start="$4"
-    local user="${5:-www-data}"
-    local group="${6:-www-data}"
+if [[ -x "${REPO_ROOT}/.venv/bin/vman-api" && -x "${REPO_ROOT}/.venv/bin/vman-worker" ]]; then
+    API_EXEC="${REPO_ROOT}/.venv/bin/vman-api"
+    WORKER_EXEC="${REPO_ROOT}/.venv/bin/vman-worker"
+elif [[ -x "${REPO_ROOT}/.venv/bin/python" ]]; then
+    API_EXEC="${REPO_ROOT}/.venv/bin/python -m uvicorn vman.main:app --host 127.0.0.1 --port 8765"
+    WORKER_EXEC="${REPO_ROOT}/.venv/bin/python -m vman.worker"
+else
+    API_EXEC="/usr/bin/env python3 -m uvicorn vman.main:app --host 127.0.0.1 --port 8765"
+    WORKER_EXEC="/usr/bin/env python3 -m vman.worker"
+fi
 
-    if [[ -f "${service_path}" ]]; then
-        # Check if the ExecStart line matches what we want
-        if grep -q "^ExecStart=${exec_start}" "${service_path}" 2>/dev/null; then
-            log_info "Service ${service_name} already exists with correct ExecStart; skipping"
-            return
-        else
-            log_warn "Service ${service_name} exists but differs; overwriting"
-        fi
-    fi
-
-    log_info "Creating systemd service: ${service_path}"
-    cat > "${service_path}" <<EOSERVICE
+write_file_if_changed "${API_SERVICE}" <<EOF
 [Unit]
-Description=${description}
+Description=VMAN API service
+Documentation=https://github.com/alamakmak/vman
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-EnvironmentFile=${VMCONF_DIR}/vman.env
-ExecStart=${exec_start}
+EnvironmentFile=${ENV_FILE}
 WorkingDirectory=${REPO_ROOT}
-User=${user}
-Group=${group}
+ExecStart=${API_EXEC}
+User=${SERVICE_USER}
+Group=${SERVICE_GROUP}
 Restart=on-failure
 RestartSec=5s
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectHome=read-only
 ProtectSystem=full
-ReadWritePaths=${REPO_ROOT}/data ${VMCONF_DIR}
+ProtectHome=read-only
+ReadWritePaths=${VARLIB_DIR} ${REPO_ROOT}/data
 
 [Install]
 WantedBy=multi-user.target
-EOSERVICE
-}
+EOF
 
-# vman-api service: runs uvicorn (worker started separately via its own service)
-# We'll use uv if available, else fallback to python -m uvicorn
-if command -v uv >/dev/null 2>&1; then
-    UV_CMD="uv"
+write_file_if_changed "${WORKER_SERVICE}" <<EOF
+[Unit]
+Description=VMAN worker service
+Documentation=https://github.com/alamakmak/vman
+After=network-online.target vman-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=${ENV_FILE}
+WorkingDirectory=${REPO_ROOT}
+ExecStart=${WORKER_EXEC}
+User=${SERVICE_USER}
+Group=${SERVICE_GROUP}
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=${VARLIB_DIR} ${REPO_ROOT}/data
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+if [[ "${SKIP_SYSTEMCTL}" == "1" ]]; then
+    log "VMAN_SKIP_SYSTEMCTL=1; not running systemctl"
 else
-    UV_CMD="python -m"
+    systemctl daemon-reload
+    systemctl enable vman-api.service vman-worker.service
+    if [[ "${START_SERVICES}" == "1" ]]; then
+        systemctl restart vman-api.service vman-worker.service
+        log "services started"
+        log "health check: curl -fsS ${HEALTH_URL}"
+    else
+        log "VMAN_START_SERVICES=0; services enabled but not started"
+    fi
 fi
 
-API_EXEC="${UV_CMD} uvicorn vman.main:app --host \${VMAN_API_HOST:-127.0.0.1} --port \${VMAN_API_PORT:-8765} --workers \${VMAN_UVICORN_WORKERS:-1}"
-create_service "${API_SERVICE}" "vman-api" "VMAN API Service" "${API_EXEC}" "${SERVICE_USER}" "${SERVICE_GROUP}"
-
-# vman-worker service: runs a dedicated worker runner
-WORKER_SCRIPT="/usr/local/bin/vman-worker"
-if [[ ! -f "${WORKER_SCRIPT}" ]]; then
-    log_info "Creating worker runner script at ${WORKER_SCRIPT}"
-    cat > "${WORKER_SCRIPT}" <<'WORKEREOF'
-#!/usr/bin/env python3
-"""Runner for VMAN worker as a standalone service."""
-import os
-import sys
-import time
-import signal
-from vman.main import start_background_worker, _stop_background_worker
-
-def main():
-    # Start the worker (this will create and start the global worker)
-    worker = start_background_worker()
-    if worker is None:
-        print("Failed to start worker", file=sys.stderr)
-        sys.exit(1)
-
-    def signal_handler(sig, frame):
-        print(f"Received signal {sig}, stopping worker...")
-        _stop_background_worker()
-        sys.exit(0)
-
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
-
-    # Keep the main thread alive while the worker runs in background
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        _stop_background_worker()
-
-if __name__ == "__main__":
-    main()
-WORKEREOF
-    chmod +x "${WORKER_SCRIPT}"
-else
-    log_info "Worker runner script already exists at ${WORKER_SCRIPT}"
-fi
-
-WORKER_EXEC="${WORKER_SCRIPT}"
-create_service "${WORKER_SERVICE}" "vman-worker" "VMAN Worker Service" "${WORKER_EXEC}" "${SERVICE_USER}" "${SERVICE_GROUP}"
-
-# Reload systemd daemon
-log_info "Reloading systemd daemon"
-systemctl daemon-reload
-
-# Enable and start services
-log_info "Enabling and starting vman-api and vman-worker"
-systemctl enable vman-api.service
-systemctl enable vman-worker.service
-systemctl restart vman-api.service
-systemctl restart vman-worker.service
-
-# Wait for API to be ready
-log_info "Waiting for API to become available..."
-MAX_WAIT=30
-ELAPSED=0
-while [[ $ELAPSED -lt $MAX_WAIT ]]; do
-    STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8765/api/health 2>/dev/null || echo "000")
-    if [[ "${STATUS}" == "200" ]]; then
-        log_info "API is healthy!"
-        break
-    fi
-    sleep 1
-    ((ELAPSED++))
-    if [[ $ELAPSED -eq $MAX_WAIT ]]; then
-        log_error "API did not become healthy within ${MAX_WAIT} seconds"
-        journalctl -u vman-api.service --no-pager -n 20 || true
-        exit 1
-    fi
-done
-
-log_info "Installation complete. You can check service status with:"
-log_info "  systemctl status vman-api"
-log_info "  systemctl status vman-worker"
-log_info "Edit ${ENV_FILE} to configure your deployment, then restart services."
+log "installation complete"
+log "status: systemctl status vman-api vman-worker --no-pager"
+log "health: curl -fsS ${HEALTH_URL}"
+log "edit ${ENV_FILE}, then restart: systemctl restart vman-api vman-worker"
