@@ -7,6 +7,9 @@ import { AppShell } from "@/app/AppShell";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { LoginPage, SetupPage } from "@/pages/AuthPages";
 import { NotFoundPage, RouteErrorPage } from "@/pages/ErrorPages";
+import { HostsListPage } from "@/pages/HostsListPage";
+import { HostDetailPage } from "@/pages/HostsDetailPage";
+import { HostFormPage } from "@/pages/HostFormPage";
 
 const router = createBrowserRouter([
   {
@@ -25,7 +28,10 @@ const router = createBrowserRouter([
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <OverviewPage /> },
-      { path: "hosts", element: <OverviewPage /> },
+      { path: "hosts", element: <HostsListPage /> },
+      { path: "hosts/new", element: <HostFormPage mode="create" /> },
+      { path: "hosts/:hostId", element: <HostDetailPage /> },
+      { path: "hosts/:hostId/edit", element: <HostFormPage mode="edit" /> },
       { path: "jobs", element: <OverviewPage /> },
       { path: "recipes", element: <OverviewPage /> },
       { path: "logs", element: <OverviewPage /> },

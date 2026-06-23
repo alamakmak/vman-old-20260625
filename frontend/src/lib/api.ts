@@ -131,6 +131,10 @@ export class ApiClient {
     return this.request<T>(path, { ...init, method: "PUT" });
   }
 
+  patch<T>(path: string, init?: ApiRequestInit): Promise<T> {
+    return this.request<T>(path, { ...init, method: "PATCH" });
+  }
+
   delete<T>(path: string, init?: ApiRequestInit): Promise<T> {
     return this.request<T>(path, { ...init, method: "DELETE" });
   }
