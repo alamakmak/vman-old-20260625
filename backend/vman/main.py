@@ -10,12 +10,14 @@ in later tasks.
 from __future__ import annotations
 
 import atexit
+from pathlib import Path
 from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from vman import __version__
 from vman.config import Settings, get_settings
@@ -119,6 +121,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return response
 
     app.add_middleware(_CORSMiddleware)
+
+    # ------------------------------------------------------------------ #
+    # Static frontend
+    # ------------------------------------------------------------------ #
+    if settings.frontend_mode == "static":
+        frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+        index_html = frontend_dist / "index.html"
+        assets_dir = frontend_dist / "assets"
+        if index_html.exists():
+            if assets_dir.exists():
+                app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+
+            @app.get("/", include_in_schema=False)
+            def _serve_frontend_index() -> FileResponse:
+                return FileResponse(index_html)
+
+            @app.get("/{full_path:path}", include_in_schema=False)
+            def _serve_frontend_spa(full_path: str) -> FileResponse:
+                if full_path.startswith("api/"):
+                    raise HTTPException(status_code=404, detail="Not Found")
+                return FileResponse(index_html)
 
     # ------------------------------------------------------------------ #
     # Error handlers: never leak secrets or stack traces.

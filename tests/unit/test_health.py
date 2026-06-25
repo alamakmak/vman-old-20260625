@@ -34,10 +34,18 @@ def test_health_endpoint_returns_ok(client: TestClient) -> None:
         )
 
 
-def test_root_path_returns_404(client: TestClient) -> None:
-    # No SPA mounted at this stage; the frontend will be served as static
-    # files in later milestones. The API surface starts at /api.
+def test_root_path_serves_frontend_when_dist_exists(client: TestClient) -> None:
+    # In static frontend mode, the API serves the built SPA shell when
+    # frontend/dist exists. Fresh clones may not have built assets yet, so
+    # this assertion remains compatible with source-only test checkouts.
     response = client.get("/")
+    assert response.status_code in {200, 404}
+    if response.status_code == 200:
+        assert "text/html" in response.headers["content-type"]
+
+
+def test_api_unknown_path_still_returns_404(client: TestClient) -> None:
+    response = client.get("/api/definitely-not-a-real-route")
     assert response.status_code == 404
 
 

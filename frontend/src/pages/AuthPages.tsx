@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HardDrive, LogIn, ShieldCheck } from "lucide-react";
+import { ApiError } from "@/lib/api";
+import { login } from "@/lib/authApi";
 import {
   Card,
   CardContent,
@@ -18,16 +20,26 @@ export function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
-    // Placeholder: real implementation will hit POST /api/v1/auth/login
-    // and use the api client + CSRF token. Until then we just navigate.
-    window.setTimeout(() => {
-      setBusy(false);
+    setError(null);
+    try {
+      await login({ username, password });
       navigate("/");
-    }, 250);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError("Unable to sign in.");
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -67,6 +79,11 @@ export function LoginPage() {
                 required
               />
             </div>
+            {error ? (
+              <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            ) : null}
           </CardContent>
           <CardFooter className="flex flex-col gap-3">
             <Button type="submit" className="w-full" disabled={busy}>
